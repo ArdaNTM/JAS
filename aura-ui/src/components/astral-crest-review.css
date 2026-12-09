@@ -25,6 +25,7 @@
 :is(.crest-review-pair > figure,.crest-preview-plate):is([data-presence=processing],[data-presence=responding]) { --crest-accent:#ffd29b; }
 :is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=speaking] { --crest-accent:#b9ffcf; }
 :is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=awaiting_approval] { --crest-accent:#ffcc7c; }
+:is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=limited] { --crest-accent:#f7d38b; }
 :is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=offline] { --crest-accent:#b9c5d2; }
 :is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=error] { --crest-accent:#ffb2ac; }
 /* Only the explicitly playing workshop may light its existing metal facet.
@@ -39,6 +40,7 @@
 .astral-core svg[data-crest-sample=work] .crest-seal > path.crest-seal-work,
 .astral-core svg[data-crest-sample=speak] .crest-seal > path.crest-seal-speak,
 .astral-core svg[data-crest-sample=review] .crest-seal > path.crest-seal-review,
+.astral-core svg[data-crest-sample=limited] .crest-seal > path.crest-seal-limited,
 .astral-core svg[data-crest-sample=offline] .crest-seal > path.crest-seal-offline { display:inline; }
 .crest-horizon-monogram { paint-order:stroke; }
 @media (forced-colors:active) {

@@ -4,6 +4,7 @@ import base64
 import struct
 
 import httpx
+import pytest
 
 from aura_core.application import speech_api
 from aura_core.application.api import create_api
@@ -330,4 +331,228 @@ def test_confirmed_single_pcm_matches_batch_validation_and_refreshes_exact_acous
                     second_writer.cancel()
                     await asyncio.gather(second_writer, return_exceptions=True)
 
+    asyncio.run(verify())
+
+
+def test_cancelled_discard_reaps_native_reset_before_releasing_next_frame(monkeypatch):
+    """Cancellation of the actual ASGI route cannot orphan the recognizer reset."""
+    class HeldReset(Recognizer):
+        def __init__(self):
+            super().__init__()
+            self.reset_in_native = asyncio.Event()
+            self.release_native = asyncio.Event()
+            self.native_cancelled = False
+            self.reset_count = 0
+
+        async def close_session(self, presiding):
+            self.reset_count += 1
+            if self.reset_count == 1:
+                self.reset_in_native.set()
+                try:
+                    await self.release_native.wait()
+                except asyncio.CancelledError:
+                    self.native_cancelled = True
+                    raise
+            await super().close_session(presiding)
+
+    async def verify():
+        provider = HeldReset()
+        app = make_app(monkeypatch, provider)
+        manager = app.state.speech_session_manager
+        transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 49000))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1", transport=transport) as client:
+            assert (await open_session(client)).status_code == 200
+            prior = await client.post(URL+"/pcm-batch", headers=HEADERS,
+                                      json=packet(frame(.5),frame(.25,end=True)))
+            assert prior.status_code == 200 and manager.snapshot().last_transcript == "Yeni komut."
+            forgotten = asyncio.create_task(client.post(URL+"/pcm",headers=HEADERS,json={
+                "session_id":"test","confirmed":True,"discard":True,
+            }))
+            try:
+                assert await asyncio.wait_for(provider.reset_in_native.wait(),1)
+                forgotten.cancel()
+                await asyncio.sleep(.01)
+                forgotten.cancel()
+                await asyncio.sleep(.01)
+                assert not provider.native_cancelled, "HTTP cancellation must not strand the native reset"
+                assert not forgotten.done() and manager.snapshot().last_transcript==""
+                previous = list(provider.seen)
+                blocked = await asyncio.wait_for(client.post(URL+"/pcm-batch",headers=HEADERS,
+                    json=packet(frame(.25),frame(.25,end=True))),1)
+                assert blocked.status_code==409 and provider.seen==previous
+            finally:
+                provider.release_native.set()
+                try:
+                    await forgotten
+                except asyncio.CancelledError:
+                    pass
+            assert provider.closed.is_set() and manager.snapshot().state=="listening"
+            ambient = await client.post(URL+"/pcm-batch",headers=HEADERS,
+                                        json=packet(frame(.25),frame(.25,end=True)))
+            assert ambient.status_code==200 and ambient.json()["frames"][-1]["transcript"]==""
+            intended = await client.post(URL+"/pcm-batch",headers=HEADERS,
+                                         json=packet(frame(.5),frame(.25,end=True)))
+            assert intended.status_code==200 and intended.json()["frames"][-1]["transcript"]=="Yeni komut."
+            assert (await client.delete(URL+"/test",headers=HEADERS)).status_code==200
+
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize("held_stage",["playback-stop","native-reset"])
+def test_cancelled_close_cannot_reopen_same_id_until_native_state_is_retired(monkeypatch, held_stage):
+    """The actual Close route owns the entire once-accepted acoustic cleanup."""
+    class HeldStep:
+        def __init__(self):
+            self.entered=asyncio.Event()
+            self.release=asyncio.Event()
+            self.canceled=False
+            self.count=0
+
+        async def hold_first(self):
+            self.count+=1
+            if self.count==1:
+                self.entered.set()
+                try:
+                    await self.release.wait()
+                except asyncio.CancelledError:
+                    self.canceled=True
+                    raise
+
+    async def verify():
+        stage=HeldStep()
+        class Native(Recognizer):
+            async def close_session(self, presiding):
+                if held_stage=="native-reset":
+                    await stage.hold_first()
+                await super().close_session(presiding)
+        class Output(Player):
+            async def stop(self, *, session_id):
+                if held_stage=="playback-stop":
+                    await stage.hold_first()
+
+        provider=Native()
+        app=make_app(monkeypatch,provider)
+        manager=app.state.speech_session_manager
+        manager._player=Output()
+        http=httpx.ASGITransport(app=app,client=("127.0.0.1",49000))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1",transport=http) as client:
+            assert (await open_session(client)).status_code==200
+            wake=await client.post(URL+"/pcm-batch",headers=HEADERS,json=packet(frame(.5),frame(.25,end=True)))
+            assert wake.status_code==200 and provider.armed
+            closing=asyncio.create_task(client.delete(URL+"/test",headers=HEADERS))
+            try:
+                assert await asyncio.wait_for(stage.entered.wait(),1)
+                closing.cancel()
+                await asyncio.sleep(.01)
+                closing.cancel()
+                await asyncio.sleep(.01)
+                assert not stage.canceled and not closing.done()
+                retry=await asyncio.wait_for(open_session(client),1)
+                assert retry.status_code==409 and "kapanıyor" in retry.json()["detail"]
+                assert not manager._pending_acoustic_starts and not manager.permits_pcm_batch("test")
+                old_frame=await client.post(URL+"/pcm-batch",headers=HEADERS,json=packet(frame(.25),frame(.25,end=True)))
+                assert old_frame.status_code in {403,404}
+            finally:
+                stage.release.set()
+                try:
+                    await closing
+                except asyncio.CancelledError:
+                    pass
+            assert manager.snapshot().state=="idle" and manager.snapshot().session_id==""
+            assert provider.closed.is_set() and not provider.armed
+            assert (await open_session(client)).status_code==200
+            no_wake=await client.post(URL+"/pcm-batch",headers=HEADERS,json=packet(frame(.25),frame(.25,end=True)))
+            assert no_wake.status_code==200 and no_wake.json()["frames"][-1]["transcript"]==""
+            fresh=await client.post(URL+"/pcm-batch",headers=HEADERS,json=packet(frame(.5),frame(.25,end=True)))
+            assert fresh.status_code==200 and fresh.json()["frames"][-1]["transcript"]=="Yeni komut."
+            assert (await client.delete(URL+"/test",headers=HEADERS)).status_code==200
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize("operation",["discard","close"])
+def test_real_sherpa_thread_bridge_cannot_release_abandoned_pcm_owner(monkeypatch, operation):
+    """Use stock Sherpa prepare/reset/PCM threads; substitute only deterministic decoder samples."""
+    import threading
+    import time
+    from types import SimpleNamespace
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+
+    class NativeSessionTable(dict):
+        def __init__(self):
+            super().__init__()
+            self.begin=threading.Event()
+            self.release=threading.Event()
+            self.hardware_calls=0
+            self.owner_threads=[]
+
+        def pop(self, session, default):
+            self.hardware_calls+=1
+            self.owner_threads.append(threading.get_ident())
+            if self.hardware_calls==1:
+                self.begin.set()
+                if not self.release.wait(5):
+                    raise RuntimeError("native reset test hung")
+            return super().pop(session,default)
+
+    class TestBinding(SherpaOnnxRecognizer):
+        def __init__(self):
+            super().__init__(SimpleNamespace(turkish=True,health=lambda:{"available":True}))
+            self._kws=object()  # No model weights or actual audio device.
+            self._sessions=NativeSessionTable()
+            self.decoded=[]
+
+        def _feed(self, session_id, samples, end, *, observed_at=None):
+            level=float(samples[0])
+            self.decoded.append((session_id,level,end,threading.get_ident()))
+            wake=level==.5
+            if wake:
+                self._sessions[session_id]={"wake":True,"armed_until":time.monotonic()+10}
+            return {"wake_detected":wake,"listening":session_id in self._sessions,
+                    "transcript":"Deneme yanıtı." if end and session_id in self._sessions else ""}
+
+    async def verify():
+        provider=TestBinding()
+        table=provider._sessions
+        event_thread=threading.get_ident()
+        app=make_app(monkeypatch,provider)
+        http=httpx.ASGITransport(app=app,client=("127.0.0.1",49000))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1",transport=http) as client:
+            assert (await open_session(client)).status_code==200
+            async def decode(*samples):
+                return await client.post(URL+"/pcm-batch",headers=HEADERS,json=packet(*samples))
+            recognized=await decode(frame(.5),frame(.25,end=True))
+            assert recognized.status_code==200 and recognized.json()["frames"][-1]["transcript"]=="Deneme yanıtı."
+            assert provider.decoded[0][-1]!=event_thread and "test" in table
+            if operation=="close":
+                release_call=client.delete(URL+"/test",headers=HEADERS)
+            else:
+                release_call=client.post(URL+"/pcm",headers=HEADERS,json={
+                    "session_id":"test","confirmed":True,"discard":True,
+                })
+            waiting=asyncio.create_task(release_call)
+            try:
+                assert await asyncio.to_thread(table.begin.wait,2)
+                assert provider._native_lock.locked() and table.owner_threads[0]!=event_thread
+                waiting.cancel()
+                await asyncio.sleep(.01)
+                assert not waiting.done() and "test" in table
+                if operation=="close":
+                    assert (await asyncio.wait_for(open_session(client),1)).status_code==409
+                else:
+                    queued=await asyncio.wait_for(decode(frame(.125),frame(.125,end=True)),1)
+                    assert queued.status_code==409
+                assert len(provider.decoded)==2
+            finally:
+                table.release.set()
+                with pytest.raises(asyncio.CancelledError):
+                    await waiting
+            assert not provider._native_lock.locked() and len(table)==0 and table.hardware_calls==1
+            if operation=="close":
+                assert (await open_session(client)).status_code==200
+            heard=await decode(frame(.25),frame(.25,end=True))
+            assert heard.status_code==200 and heard.json()["frames"][-1]["transcript"]==""
+            fresh=await decode(frame(.5),frame(.25,end=True))
+            assert fresh.status_code==200 and fresh.json()["frames"][-1]["transcript"]=="Deneme yanıtı."
+            assert (await client.delete(URL+"/test",headers=HEADERS)).status_code==200
+            assert table.hardware_calls==2 and len(table)==0
     asyncio.run(verify())

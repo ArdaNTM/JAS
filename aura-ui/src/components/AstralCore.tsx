@@ -22,12 +22,12 @@ import { astralWorkspaceInsets, keepAstralWorkspaceFocus } from "./astralWorkspa
 import { astralAppearanceName, astralAppearanceSession, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId } from "./astralAppearance";
 import AstralSignalMark from "./AstralSignalMark";
 import { astralMotionName, astralWorkMotion, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
-import { astralPresence } from "./astralPresence";
+import { astralPresence, type AstralCoreConnection, type AstralVoiceOutputNotice } from "./astralPresence";
 import "./sovereign-emblem.css";
 
 type Props = {
   state: VoiceSessionState; amplitude: number; docked: boolean;
-  coreOnline: boolean | undefined; waitingForWake: boolean; preparingCapture?: boolean; silencePreparationNotice?: boolean;
+  coreConnection: AstralCoreConnection; voiceOutput?: AstralVoiceOutputNotice; waitingForWake: boolean; preparingCapture?: boolean; silencePreparationNotice?: boolean;
   onFocusComposer: (opener: HTMLButtonElement | null) => void; onOpenVoice: (opener: HTMLButtonElement | null) => void;
 };
 const subscribeVisibility = (listener: () => void) => {
@@ -40,8 +40,8 @@ const SYSTEM_COLORS = "(forced-colors: active)";
 const useClientLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
-export default function AstralCore({ state, amplitude, docked, coreOnline, waitingForWake, preparingCapture, silencePreparationNotice, onFocusComposer, onOpenVoice }: Props) {
-  const presence = astralPresence(state, coreOnline, waitingForWake, preparingCapture);
+export default function AstralCore({ state, amplitude, docked, coreConnection, voiceOutput, waitingForWake, preparingCapture, silencePreparationNotice, onFocusComposer, onOpenVoice }: Props) {
+  const presence = astralPresence(state, coreConnection, waitingForWake, preparingCapture);
   const hidden = useSyncExternalStore(subscribeVisibility, isHidden, () => false);
   const [surface, setSurface] = useState<"closed" | "links" | "guide" | "appearance">("closed");
   const linksOpen = surface !== "closed";
@@ -480,6 +480,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
           <span className="crest-status-copy">
             <span className="crest-status-primary">{presence.label}</span>
             {presence.detail && <span className="crest-status-detail">{presence.detail}</span>}
+            {voiceOutput && <span className="crest-status-detail" data-astral-voice-output={voiceOutput.mode}>{voiceOutput.label}</span>}
           </span>
         </div>
         {!docked && <p className="crest-appearance-notice" role="status">{appearanceNotice}</p>}

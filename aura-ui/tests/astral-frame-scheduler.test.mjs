@@ -56,16 +56,17 @@ test("production Astral Core displays a Turkish state and accessible name withou
   try {
     globalThis.window = { matchMedia: () => ({ matches: true }) };
     const { default: AstralCore } = await server.ssrLoadModule("/src/components/AstralCore.tsx");
-    const render = (state, coreOnline = true, waitingForWake = false) => renderToStaticMarkup(React.createElement(AstralCore, { state, amplitude: 0, docked: false, coreOnline, waitingForWake, onFocusComposer() {}, onOpenVoice() {} }));
+    const render = (state, coreConnection = "online", waitingForWake = false) => renderToStaticMarkup(React.createElement(AstralCore, { state, amplitude: 0, docked: false, coreConnection, waitingForWake, onFocusComposer() {}, onOpenVoice() {} }));
     const cases = [
       ["idle", "Hazır", "idle"], ["error", "Hata", "error"], ["awaiting_approval", "Onay bekliyor", "awaiting_approval"],
-      ["listening", "Uyandırma sözü bekleniyor", "wake", true, true], ["listening", "Dinliyor", "listening"],
+      ["listening", "Uyandırma sözü bekleniyor", "wake", "online", true], ["listening", "Dinliyor", "listening"],
       ["processing", "İşliyor", "processing"], ["responding", "Yanıt hazırlıyor", "responding"],
-      ["speaking", "Konuşuyor", "speaking"], ["idle", "Çekirdek çevrimdışı", "offline", false],
+      ["speaking", "Konuşuyor", "speaking"], ["idle", "Çekirdek çevrimdışı", "offline", "offline"],
+      ["idle", "Çekirdek sınırlı çalışıyor", "limited", "limited"], ["idle", "Çekirdek bağlantısı kontrol ediliyor", "checking", "checking"],
     ];
     const paths = new Set();
-    for (const [state, label, mode, coreOnline, waiting] of cases) {
-      const html = render(state, coreOnline, waiting);
+    for (const [state, label, mode, coreConnection, waiting] of cases) {
+      const html = render(state, coreConnection, waiting);
       assert.match(html, /aria-label="AURA kısayolları"[^>]* aria-expanded="false"/);
       assert.match(html, new RegExp(`role="status" aria-atomic="true">.*?<span class="crest-status-primary">${label}</span>`));
       assert.match(html, /class="astral-contrast-dial"[^>]* aria-hidden="true"/);

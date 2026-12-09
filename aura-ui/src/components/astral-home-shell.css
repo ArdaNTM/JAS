@@ -78,3 +78,5 @@
 .astral-dashboard[data-quiet-home=true] .astral-bottom > [data-voice-session-status] {
   order:-1;
 }
+
+.astral-activity-output { letter-spacing:normal; overflow-wrap:anywhere; }
