@@ -18,7 +18,7 @@ const read=pathname=>readFile(pathname);
 const file=(name,buffer)=>({name,buffer,mimeType:"application/json"});
 const recipe=async folder=>{
   const raw=await read(join(folder,"aura-portre-isleri.json"));
-  return {value:JSON.parse(raw),hash:sha(raw),story:await read(join(folder,"oyku.json"))};
+  return {raw,value:JSON.parse(raw),hash:sha(raw),story:await read(join(folder,"oyku.json"))};
 };
 const initialPacket=await recipe(initial);
 assert.deepEqual(initialPacket.value.isler.map(x=>x.karakter),["jale","ipek"]);
@@ -26,12 +26,10 @@ const {chromium}=await import(pathToFileURL(process.env.AURA_BROWSER_MODULE).hre
 const browser=await chromium.launch({executablePath:process.env.AURA_BROWSER_EXECUTABLE,headless:true,
   args:["--no-sandbox","--disable-background-networking","--mute-audio"]});
 const api="/api/creative/local-portrait";
-const featureLabels={
-  iris:"Ayrıntılı iris",bakis:"Yatay bakış",kas:"Kaş mimikleri","goz-acikligi":"Göz açıklığı",yuz:"Yüz işçiliği",
-};
 
 try {
   const prior=[];
+  let previousReport;
   for(const [number,width] of [390,1280].entries()){
     const currentFolder=number===0?initial:join(root,"remaining");
     const current=await recipe(currentFolder);
@@ -73,20 +71,56 @@ try {
     await images.click();
     const studio=page.getByRole("region",{name:"Öykü portre atölyesi",exact:true});
     await studio.getByRole("button",{name:"Portre atölyesini aç",exact:true}).click();
-    await studio.getByLabel("Portre öyküsü dosyası seç",{exact:true}).setInputFiles(file("oyku.json",current.story));
-    await studio.getByRole("status").getByText(/öykü karakteri bulundu/u).waitFor();
-    await studio.getByLabel("Portre taslağı aç",{exact:true}).setInputFiles(file(chosen.portre_dosyasi,portrait));
-    await studio.getByRole("status").getByText(/Portre taslağı açıldı/u).waitFor();
-    await studio.getByLabel("Öykü karakteri",{exact:true}).selectOption(chosen.karakter);
-    await studio.getByRole("button",{name:"Portre planını incele",exact:true}).click();
-    const local=studio.getByRole("region",{name:"İzinli yerel portre üretimi"});
-    await local.getByRole("button",{name:"İzinli üretim seçimini aç",exact:true}).click();
-    await local.getByRole("radio",{name:"Ayrıntıları tek tek seç",exact:true}).check();
-    for(const [key,text] of Object.entries(featureLabels).reverse())
-      await local.getByRole("checkbox",{name:text,exact:true}).setChecked(chosen.secenekler.includes(key));
-    await local.getByLabel(/Yerel çıktı klasörünün kısa adı/u).fill(chosen.cikti_adi);
-    await local.getByRole("button",{name:"Yalnız seçili portreyi üretim için incele",exact:true}).click();
+    const roster=studio.getByRole("region",{name:"Yerel portre iş sırası",exact:true});
+    await roster.getByRole("button",{name:"Portre iş sırasını aç",exact:true}).click();
+    const rosterFile=roster.getByLabel(/^Yerel iş sırası dosyası/u);
+    const storyFile=roster.getByLabel(/^İş sırasındaki tam öykü dosyası/u);
+    const rosterPin=roster.getByLabel("İş sırasının beklenen SHA-256 izi",{exact:true});
+    const verify=roster.getByRole("button",{name:"İş sırasını yalnız bu cihazda doğrula",exact:true});
+    await rosterFile.setInputFiles(file("aura-portre-isleri.json",current.raw));
+    await storyFile.setInputFiles(file("oyku.json",Buffer.concat([current.story,Buffer.from(" ")])));
+    await rosterPin.fill("0".repeat(64));
+    await verify.click();
+    await roster.getByRole("alert").getByText(/İş sırası dosyası beklenen izle eşleşmedi/u).waitFor();
+    await rosterPin.fill(current.hash);
+    await verify.click();
+    await roster.getByRole("alert").getByText(/Öykü dosyası .* eşleşmedi/u).waitFor();
+    await storyFile.setInputFiles(file("oyku.json",current.story));
+    await verify.click();
+    const roleList=roster.getByRole("list",{name:"Bu iş sırasındaki roller",exact:true});
+    await roleList.waitFor();
+    assert.equal(await roleList.getByRole("listitem").count(),current.value.isler.length);
+    assert.ok(await roster.getByRole("heading",{name:number===0?/İncelenen portre işleri/u:/Kalan portre işleri/u}).evaluate(e=>e===document.activeElement));
+    const roleButtons=roleList.getByRole("button",{name:/için yalnız bu işi seç/u});
+    const chosenButton=roleButtons.nth(0);
+    const local=roster.getByRole("region",{name:"İzinli yerel portre üretimi"});
+    async function selectRole(button,filename,raw){
+      await button.click();
+      const picker=roster.getByLabel("Seçilen tek karakterin portre dosyası",{exact:true});
+      await picker.setInputFiles(file(filename,raw));
+      await roster.getByRole("button",{name:"Yalnız bu portreyi yerelde hazırla",exact:true}).click();
+    }
+    const report=roster.getByRole("region",{name:"Yerel teslim raporu",exact:true});
+    async function loadReport(raw,pin=sha(raw)){
+      const opener=report.getByRole("button",{name:"Yalnız yerel teslim raporu aç",exact:true});
+      if(await opener.isVisible())await opener.click();
+      await report.getByLabel("Doğrulanmış yerel teslim raporu dosyası",{exact:true}).setInputFiles(file("teslim.json",raw));
+      await report.getByLabel("Teslim raporunun beklenen SHA-256 izi",{exact:true}).fill(pin);
+      await report.getByRole("button",{name:"Teslim raporunu yalnız yerelde oku",exact:true}).click();
+    }
+    if(number){
+      await loadReport(previousReport);
+      await report.getByRole("alert").getByText(/Bu rapor açık iş sırasına .* ait değil/u).waitFor();
+      await report.getByRole("button",{name:"Teslim raporunu bırak",exact:true}).click();
+      assert.equal(await roster.getByText("Seçilen rapora göre yerel dosyalar eşleşti.",{exact:true}).count(),0);
+    }
+    await selectRole(chosenButton,chosen.portre_dosyasi,Buffer.concat([portrait,Buffer.from(" ")]));
+    await roster.getByRole("alert").getByText(/Hazırlık sırasında incelenmiş kaynak değişti/u).waitFor();
+    await selectRole(chosenButton,chosen.portre_dosyasi,portrait);
     await local.getByRole("region",{name:"İzin bekleyen üretim seçimi",exact:true}).waitFor();
+    assert.equal(await local.getByRole("checkbox").count(),0,"fixed choices are not editable");
+    assert.equal(await local.getByLabel(/Yerel çıktı klasörünün kısa adı/u).count(),0);
+    assert.ok((await local.innerText()).includes(chosen.cikti_adi));
     assert.deepEqual(writes,[]);
     const checkBefore=await observable();
     assert.deepEqual(checkBefore,previous,"draft viewing must not start a provider");
@@ -107,6 +141,21 @@ try {
     if(number) {
       assert.notEqual(prior[0].token,token);
       assert.equal((await direct(api+"/uret",{...attempt,onay_kimligi:prior[0].token})).status(),403);
+    }
+    if(number===0){
+      const other=current.value.isler[1];
+      const otherRaw=await read(join(currentFolder,other.portre_dosyasi));
+      await selectRole(roleButtons.nth(1),other.portre_dosyasi,otherRaw);
+      assert.equal(await pending.count(),0,"changing actors must discard the prior role's local approval");
+      await local.getByLabel(/^Önceki yerel inceleme kimliği/u).fill(token);
+      await local.getByRole("button",{name:"Önceki incelemeyi bu kesin seçime bağla",exact:true}).click();
+      await local.getByRole("alert").waitFor();
+      assert.equal(await pending.count(),0,"another actor cannot attach the token");
+      assert.deepEqual(await observable(),previous);
+      await selectRole(chosenButton,chosen.portre_dosyasi,portrait);
+      await local.getByLabel(/^Önceki yerel inceleme kimliği/u).fill(token);
+      await local.getByRole("button",{name:"Önceki incelemeyi bu kesin seçime bağla",exact:true}).click();
+      await pending.getByRole("status").getByText("Yetkili inceleme bekleniyor.",{exact:true}).waitFor();
     }
     const independent=await direct("/api/browser-test/portrait-roster-review",{approval:token});
     assert.equal(independent.status(),200);
@@ -132,15 +181,62 @@ try {
       assert.equal(sha(await read(join(packagePath,key))),expected);
     assert.equal((await ctx.request.get(new URL(api+"/"+chosen.cikti_adi+"/karakter-"+chosen.karakter+".glb",origin).href)).status(),404);
     assert.deepEqual(await observable(),{outputs:[...previous.outputs,chosen.cikti_adi].sort(),worker_starts:number+1});
-    prior.push({karakter:chosen.karakter,makbuz_sha256:sha(receipt),token});
-    const received=Buffer.from(JSON.stringify({surum:1,taslak_sha256:initialPacket.hash,
+    const ledger=roster.getByRole("region",{name:"Bu oturumdaki teslim seçimi",exact:true});
+    const ledgerCheck=ledger.getByRole("checkbox",{name:/makbuzunu ekle/u});
+    const stageLedger=ledger.getByRole("button",{name:"Yalnız seçili makbuzların dosyasını hazırla",exact:true});
+    const downloadLink=ledger.getByRole("link",{name:"Teslim seçimini indir",exact:true});
+    assert.equal(await ledgerCheck.count(),1,"not every roster role has a verified receipt");
+    assert.equal(await stageLedger.isDisabled(),true,"no receipt is selected automatically");
+    const reportWriteCount=writes.length;
+    await ledgerCheck.check();
+    await stageLedger.click();
+    await downloadLink.waitFor();
+    await ledgerCheck.uncheck();
+    await downloadLink.waitFor({state:"detached"});
+    await ledgerCheck.check();
+    await stageLedger.click();
+    const [download]=await Promise.all([page.waitForEvent("download"),downloadLink.click()]);
+    assert.equal(download.suggestedFilename(),"portre-teslim-secimi.json");
+    const artifact=await read(await download.path());
+    const fromBrowser=JSON.parse(artifact);
+    assert.deepEqual(fromBrowser,{surum:1,taslak_sha256:current.hash,teslimler:[
+      {karakter:chosen.karakter,makbuz_sha256:sha(receipt)},
+    ]},"owner download must contain the actual native published receipt hash");
+    assert.ok(await ledger.getByText(sha(artifact),{exact:true}).isVisible());
+    assert.equal(writes.length,reportWriteCount);
+    assert.equal(artifact.includes(token),false);
+    prior.push({...fromBrowser.teslimler[0],token});
+    const received=number===0?artifact:Buffer.from(JSON.stringify({surum:1,taslak_sha256:initialPacket.hash,
       teslimler:prior.map(({karakter,makbuz_sha256})=>({karakter,makbuz_sha256}))})+"\n");
+    if(number){
+      const separately=join(root,"teslim-kalan.json");
+      await writeFile(separately,artifact,{flag:"wx"});
+      const checkResume=execFileSync(process.env.AURA_TEST_PYTHON,[runner,"durum",
+        "--taslak",currentFolder,"--taslak-onayi",current.hash,"--yerel-cikti-koku",output,
+        "--teslimler",separately,"--teslim-onayi",sha(artifact)],{encoding:"utf8"});
+      assert.deepEqual(JSON.parse(checkResume).isler.map(({karakter,durum})=>[karakter,durum]),[["ipek","dosyalar_eslesti"]]);
+    }
     const selected=join(root,"teslim-"+number+".json");
     await writeFile(selected,received,{flag:"wx"});
     const args=["--taslak",initial,"--taslak-onayi",initialPacket.hash,"--yerel-cikti-koku",output,
       "--teslimler",selected,"--teslim-onayi",sha(received)];
     const run=(action,params=args)=>execFileSync(process.env.AURA_TEST_PYTHON,[runner,action,...params],{encoding:"utf8"});
-    const checked=JSON.parse(run("durum"));
+    const reportBytes=Buffer.from(run("durum"));
+    const checked=JSON.parse(reportBytes);
+    if(number===0){
+      previousReport=reportBytes;
+      const beforeCount=writes.length;
+      await loadReport(reportBytes,"0".repeat(64));
+      await report.getByRole("alert").getByText(/Teslim raporu beklenen izle eşleşmedi/u).waitFor();
+      await loadReport(reportBytes);
+      await roster.getByText("Seçilen rapora göre yerel dosyalar eşleşti.",{exact:true}).waitFor();
+      await roster.getByText("Raporda bu role ait teslim seçilmemiş.",{exact:true}).waitFor();
+      const actual=checked.isler[0];
+      await roleList.getByText(/için teslim izleri/u).click();
+      assert.equal(await roleList.getByText(actual.makbuz_sha256,{exact:true}).isVisible(),true);
+      assert.equal(await roleList.getByText(actual.bildirim_sha256,{exact:true}).isVisible(),true);
+      assert.equal(writes.length,beforeCount,"opening report must not POST or touch Gateway");
+    }
     assert.deepEqual(checked.isler.map(row=>row.durum),number===0?
       ["dosyalar_eslesti","teslim_secilmedi"]:["dosyalar_eslesti","dosyalar_eslesti"]);
     const remainder=join(root,number===0?"remaining":"not-produced");
@@ -157,6 +253,6 @@ try {
     }
     assert.deepEqual([errors,outside],[[],[]]);
     await ctx.close();
-    console.log(`PASS ${width}: ${chosen.karakter} approved independently, real native package, exact ${number===0?"one-role remainder":"all roles matched"}.`);
+    console.log(`PASS ${width}: ${chosen.karakter} approved independently, real native package and browser-downloaded receipt selection, exact ${number===0?"one-role remainder":"all roles matched"}.`);
   }
 } finally { await browser.close(); }
