@@ -237,7 +237,16 @@ try {
   await target.getByRole("heading",{name:/^son-halka/u}).waitFor();
   await target.getByRole("button",{name:"Bu paket seçimini bırak",exact:true}).click();
   assert.ok(await reveal.evaluate(e=>e===document.activeElement));
+  await reveal.click();
+  await target.getByRole("heading",{name:/^son-halka/u}).waitFor();
+  await filter.fill("oyuncu-olmayan");
+  await reveal.waitFor({state:"detached"});
+  await target.getByRole("button",{name:"Bu paket seçimini bırak",exact:true}).click();
+  const projectHeading=desktop.project.getByRole("heading",{name:"Açık proje cildi · 2 paket · 30 rol",exact:true});
+  assert.ok(await projectHeading.evaluate(e=>e===document.activeElement),
+    "closing must synchronously focus the stable project heading if the result was filtered out");
   assert.deepEqual(desktop.posts,[]);
+  assert.deepEqual(await desktop.state(),{outputs:[first.job],worker_starts:1});
   await connect(desktop,names[1],packets[1]);
   const last=await bake(desktop,packets[1],-1,first);
   assert.equal(last.desired.karakter,"oyuncu-30");

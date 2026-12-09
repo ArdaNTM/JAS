@@ -178,8 +178,14 @@ function OpenedVolume({volume,onLaunch}:{volume:ProjectVolume;onLaunch:(launch:P
     setGroup(pack);
   }
   function close(){
+    const opener=returnTo.current;
+    returnTo.current=null;
     setGroup(null);
-    requestAnimationFrame(()=>returnTo.current?.focus());
+    // Both destinations live outside the closing panel. Restoring focus
+    // now avoids leaving it on the disappearing button until another frame.
+    // Searching while the panel is open can unmount its original opener.
+    const target=opener?.isConnected?opener:heading.current;
+    if(target?.isConnected)target.focus();
   }
   useEffect(()=>{heading.current?.focus();},[]);
   return <div>
