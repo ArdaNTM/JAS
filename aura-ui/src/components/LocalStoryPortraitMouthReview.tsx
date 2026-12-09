@@ -5,6 +5,7 @@ import {
   type MouthPose, type PortraitMouthProof,
 } from "../spatial/storyPortraitMouth";
 import type { CalibrationProof, PortraitSheetEditionPair } from "../spatial/storyPortraitReviewSheets";
+import LocalStoryPortraitMouthRgbReview from "./LocalStoryPortraitMouthRgbReview";
 import "./localStoryPortraitMouthReview.css";
 
 const count = new Intl.NumberFormat("tr-TR");
@@ -86,6 +87,8 @@ export default function LocalStoryPortraitMouthReview({ pair,calibration }: {
       {busy&&<p role="status">Ağız biçimi raporu ortak kadrajla karşılaştırılıyor…</p>}
       {error&&<p role="alert">{error}</p>}
       {open&&proof&&<MouthPosePicker key={revision} proof={proof} />}
+      {open&&proof&&<LocalStoryPortraitMouthRgbReview key={"rgb:"+revision+":"+proof.manifestSha256}
+        mouth={proof} pair={pair} calibration={calibration} />}
     </details>
   </section>;
 }

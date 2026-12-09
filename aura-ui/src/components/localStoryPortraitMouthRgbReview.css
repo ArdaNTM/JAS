@@ -1,0 +1,83 @@
+.story-mouth-rgb,
+.story-mouth-rgb-fields {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.story-mouth-rgb-fields {
+  display: grid;
+  gap: .55rem;
+}
+
+.story-mouth-rgb-actions,
+.story-mouth-rgb-legend {
+  display: flex;
+  gap: .45rem;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.story-mouth-rgb-legend {
+  padding: 0;
+  list-style: none;
+}
+
+.story-mouth-rgb-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+}
+
+.story-mouth-rgb-legend li span {
+  display: inline-block;
+  inline-size: .9rem;
+  block-size: .9rem;
+  border: 1px solid currentColor;
+  forced-color-adjust: none;
+}
+
+.story-mouth-rgb button[aria-disabled="true"] {
+  opacity: .65;
+  cursor: wait;
+}
+
+.story-mouth-rgb-file-list { margin: 0; }
+
+.story-mouth-rgb-figure {
+  margin: 0;
+  width: min(100%, 456px);
+}
+
+.story-mouth-rgb-all img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.story-mouth-rgb-crop {
+  position: relative;
+  width: min(100%, 224px);
+  overflow: hidden;
+}
+
+.story-mouth-rgb-crop img {
+  position: absolute;
+  max-width: none;
+  height: auto;
+}
+
+.story-mouth-rgb-measures {
+  inline-size: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.story-mouth-rgb-measures :is(caption, th, td) {
+  padding: .3rem;
+  text-align: start;
+  vertical-align: top;
+}
+
+.story-mouth-rgb-measures :is(th, td) {
+  border-block-end: 1px solid currentColor;
+}

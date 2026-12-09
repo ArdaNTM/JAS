@@ -26,7 +26,13 @@ type MouthMeasures = Readonly<{ points: number; moved: number; median: number; p
 export type MouthPart = Readonly<{ id: MouthPartId; label: string; data: FileProof; measures: MouthMeasures }>;
 type MouthEdition = Readonly<{ image: PortraitSheetFile; parts: readonly MouthPart[] }>;
 export type MouthPose = Readonly<{ id: MouthPoseId; label: string; before: MouthEdition; after: MouthEdition }>;
-export type PortraitMouthProof = Readonly<{ poses: readonly MouthPose[]; cropTarget: XYZ; scale: number }>;
+export type PortraitMouthProof = Readonly<{
+  manifestSha256: string;
+  poses: readonly MouthPose[];
+  cropTarget: XYZ;
+  boxes: readonly [readonly [XYZ,XYZ],readonly [XYZ,XYZ]];
+  scale: number;
+}>;
 export type MouthImagePair = Readonly<{ before: Blob; after: Blob }>;
 
 function object(value: unknown, fields: readonly string[], label: string): Record<string,unknown> {
@@ -84,7 +90,7 @@ function readCrop(value: unknown, base: XYZ) {
       scale!==roundEven(Math.max(span[0]*1.55,(span[2]+.05*span[1])*1.8)+10_000)) {
     throw Error("Ağız yakın planı onaylı ortak baş bölgesi ve kutularla eşleşmiyor.");
   }
-  return { cropTarget: target, scale };
+  return { cropTarget:target, scale, boxes:[[before.low,before.high],[after.low,after.high]] as const };
 }
 
 function asset(value: unknown, fileName: string, lower: number, upper: number): FileProof {
@@ -130,7 +136,8 @@ async function pinnedBytes(file: LocalFile, proof: FileProof) {
 export async function inspectPortraitMouthProof(
   file: LocalFile, expected: string, pair: PortraitSheetEditionPair, calibration: CalibrationProof,
 ): Promise<PortraitMouthProof> {
-  const bytes = await pinnedBytes(file,{fileName:MOUTH_REPORT_NAME,bytes:integer(file.size,1,MAX_MANIFEST),sha256:sha(expected.trim())});
+  const manifestSha256=sha(expected.trim());
+  const bytes = await pinnedBytes(file,{fileName:MOUTH_REPORT_NAME,bytes:integer(file.size,1,MAX_MANIFEST),sha256:manifestSha256});
   const doc = object(decodeBoundedLocalStoryObject(bytes,MAX_MANIFEST),[
     "surum","profil","cift_sha256","karakter","oyku_sha256","once_glb_sha256","sonra_glb_sha256",
     "genislik","yukseklik","birim","esik_q","kadraj","bicimler",
@@ -161,7 +168,7 @@ export async function inspectPortraitMouthProof(
       throw Error("Aynı sürümün ağız biçimlerinde ağ noktası sayısı değişemez.");
     }
   }
-  return {...crop,poses};
+  return {...crop,manifestSha256,poses};
 }
 
 export function measureMouthVectors(bytes: ArrayBuffer): MouthMeasures {
