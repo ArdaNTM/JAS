@@ -184,3 +184,46 @@
 .story-quest-dialogue-choices button {
   justify-self: start;
 }
+
+.story-quest-gate-pair, .story-quest-end-coordinates {
+  display: grid;
+  gap: .55rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  min-width: 0;
+}
+.story-quest-end {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.story-quest-gate-map {
+  margin: .55rem 0 0;
+  min-inline-size: 0;
+}
+.story-quest-gate-map svg {
+  display: block;
+  width: 100%;
+  max-inline-size: 38rem;
+  color: inherit;
+  touch-action: manipulation;
+  user-select: none;
+  cursor: crosshair;
+}
+.story-quest-gate-map text {
+  fill: currentColor;
+  font-size: .79em;
+}
+.story-quest-gate-plane { fill: #10232c; stroke: #8bc7bc; }
+.story-quest-gate-ruler { fill: none; stroke: #737f8c; stroke-width: .8; }
+.story-quest-gate-target { fill: #b6f4ea; stroke: #12282a; stroke-width: 1.8; }
+.story-quest-gate-peer { fill: #171d2d; stroke: #f0c991; stroke-width: 2; stroke-dasharray: 4 2; }
+.story-quest-gate-clue { fill: #c484ff; stroke: #20192d; stroke-width: 1.5; }
+
+@media (forced-colors: active) {
+  .story-quest-gate-map svg { forced-color-adjust: none; color: CanvasText; }
+  .story-quest-gate-plane { fill: Canvas; stroke: CanvasText; }
+  .story-quest-gate-ruler { stroke: GrayText; }
+  .story-quest-gate-target { fill: Highlight; stroke: CanvasText; }
+  .story-quest-gate-peer { fill: Canvas; stroke: CanvasText; }
+  .story-quest-gate-clue { fill: CanvasText; stroke: Canvas; }
+}

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T02:49:54.793454+00:00",
-  "git_commit": "1c964b96ed5761b114822d95776ccf5b0a39c2b7",
+  "generated_at": "2026-12-09T03:17:20.605677+00:00",
+  "git_commit": "1197b83b2e32f558487c5e9e506c0bbe5867ac8d",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c4406d734943d603500c182374516609b9a5536851a14cc673368ab9ffaebf42",
-  "file_count": 997,
+  "release_digest": "sha256:426c0d249c59363b15de635c60502aa4a84653796461bfb008e8e39133041f3b",
+  "file_count": 1001,
   "files": [
     {
       "path": ".gitattributes",
@@ -838,11 +838,11 @@
     },
     {
       "path": "aura-ui/src/components/localStoryQuestRoute.css",
-      "sha256": "41f571dc2acf822292edfe54a13535f800e5f0f011ae0626de1d11683c9e4a02"
+      "sha256": "99eb94f79de1de0f29d0a933976462f9c6f740dacd2764f72bf26add00809d77"
     },
     {
       "path": "aura-ui/src/components/LocalStoryQuestRoute.tsx",
-      "sha256": "c149323ab4974527bfa0b6461ac5d6d5090265197563bb4c781e034755076317"
+      "sha256": "bce8620ac6a7828eabbc205397e5dc2548be64584aea3949fbc3d25a16b70889"
     },
     {
       "path": "aura-ui/src/components/LocalStoryRoleReview.tsx",
@@ -933,8 +933,16 @@
       "sha256": "a496eac2048356fc4e984e1fe7e8e2736b1a017b8eb1b339f0df7946b1753aad"
     },
     {
+      "path": "aura-ui/src/components/QuestGateEditor.tsx",
+      "sha256": "de48d6004f9b1a2f07d1374923870ca3a4906b30909c51c648547a4a4e32ceae"
+    },
+    {
+      "path": "aura-ui/src/components/QuestGateMap.tsx",
+      "sha256": "77dc27dda71cbe6ca95fc13295d8651da675e70134345db5e24f0d532494f0f4"
+    },
+    {
       "path": "aura-ui/src/components/QuestPlayerEvidence.tsx",
-      "sha256": "610b2fd6f421a63e28d68b608d4d565f273c5a6acafee0076411997ab06ad01a"
+      "sha256": "45569152d1b263c00aaabd5765f1bc15eca899cf59fd2f8c839388ba7b4c93b0"
     },
     {
       "path": "aura-ui/src/components/reliefWidthEdit.ts",
@@ -1418,7 +1426,7 @@
     },
     {
       "path": "aura-ui/src/spatial/questPlayerAsset.ts",
-      "sha256": "998be474f89f917c0278e066de135b5649fe37f607d13260f30c8bea15e67bf2"
+      "sha256": "827824ec5c80bc66ad8d3a39501daadd6efa92ab8011e17dde111badae6dcbad"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",
@@ -1538,11 +1546,11 @@
     },
     {
       "path": "aura-ui/src/spatial/storyProjectPackages.ts",
-      "sha256": "646d7c25cfc9035efe0eb3a45787cd16ecd9e3ca8facf899b929799a318154b8"
+      "sha256": "300a701dd76c1adc3aebf72fa3135992873a0afb412a469417fafb077b344475"
     },
     {
       "path": "aura-ui/src/spatial/storyQuestRoute.ts",
-      "sha256": "c3a879f16751fd823d23477f5869d8b5558552902e21eb7474e8a050c765ca52"
+      "sha256": "15652df830812d437cec0aa589377419cd1c77f75f1e8566817ba90ee0948b9f"
     },
     {
       "path": "aura-ui/src/spatial/storyRoleAdoption.ts",
@@ -1810,7 +1818,7 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "ac0279bd50091e0e7e6045f8b99d0e3137c3109e8a74add2fd1b12ec3ba2cb23"
+      "sha256": "cb24fe0c3f6396a86335af3d60dc3f793d912f832dbce7bd1b51b0d2dcab3ad2"
     },
     {
       "path": "core/scripts/character_costume_blender.py",
@@ -1870,7 +1878,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "2ca58d4046bbdfc490fa072ad556918e33f141162c960232b9d97a3c30770878"
+      "sha256": "aa23b519dcba122af0bfa4d48a42fe0aa6203f49a428216218a8a5361d5fa5dd"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2006,7 +2014,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "7ab61603c676c11c864243ad8485730b0d20bc7691035ccbaf72afd7fb57be04"
+      "sha256": "c9504f0dda55f870186295c7a1eb5594d58e04c4f6d3905b31adb2703efb55eb"
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
@@ -2025,16 +2033,20 @@
       "sha256": "00d99b9805fa02f6ac627a70230d8edf86db3064393335d78a26a334e5d35908"
     },
     {
+      "path": "core/scripts/story_godot/quest_passages.gd",
+      "sha256": "9820a3e7174c3fd16607e2c8181a26e6361735cb264dcdf67404f7caaffdcad6"
+    },
+    {
       "path": "core/scripts/story_godot/quest_route.gd",
       "sha256": "1c8a1c11cd64fe22d89b262e53fa160af4cee21215729d590771496c60efc812"
     },
     {
       "path": "core/scripts/story_godot/quest_route_review.gd",
-      "sha256": "a69dfc6f5750b8f564e8c1ec5e9b5e1bb6123a76c6f95c10c81194361c0b0bb1"
+      "sha256": "18ba0ea1bc40ab7c410636d1763aa59d0737e70c61237ce1852afa05c292294e"
     },
     {
       "path": "core/scripts/story_godot/review.gd",
-      "sha256": "22940bcaa4ed599ad023283d7537ae4c9d5f79aa76d3e83f45959748071e07cf"
+      "sha256": "2784612108582d9dbb9a774915c2bc48e420b5180085cfcdde04a41276758f6b"
     },
     {
       "path": "core/scripts/story_godot/review.tscn",
@@ -2046,7 +2058,7 @@
     },
     {
       "path": "core/scripts/story_godot/verify_scenes.gd",
-      "sha256": "5103dd960ef1ac7a2fce142ea1d883cca0afda6bd4d343d7c6697774ea8bfa9e"
+      "sha256": "a3f6f5e40589964d07d3fa155848a8597b1dea822a1e7ce756636aa6ee6cf97c"
     },
     {
       "path": "core/scripts/story_godot/wall_rack.gd",
@@ -2058,7 +2070,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "b071b3788622c7ddbe03ec35f14958ff67a3901ca2cd6bf5f86f959a7800d5d5"
+      "sha256": "89068fa2b0c82128553ad625fe47dd0a1b24e69c2765e911be2194fc7acbd161"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -2118,7 +2130,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "f4b128217b4f2eec8dffa2c2673adb17a884818da2d01b1ec9a08d072f267f2e"
+      "sha256": "6f6f158373da90ba17246603cda94311684de93146f1a1c19bc14ed70e7d9ef3"
     },
     {
       "path": "core/scripts/story_portrait_options.py",
@@ -2142,15 +2154,19 @@
     },
     {
       "path": "core/scripts/story_project_receipt.py",
-      "sha256": "b93239b486f940ba82f277f3e0d0306340591a85bafe87c19b17b15ebc7ff2e6"
+      "sha256": "fa3cdd53e311825a16320096befc799204c3197a7a793e7a05b8f00bd61ceed2"
+    },
+    {
+      "path": "core/scripts/story_quest_passage_plan.py",
+      "sha256": "9841431a4c966e29a6d8910d24ff650557ad3a5370669c76e8d02cd8fe4ed8af"
     },
     {
       "path": "core/scripts/story_quest_route_blender.py",
-      "sha256": "4d49d67e6878226ab27b4f9609ffb4f5de9a8ad3477ea2e864b593e8ffd24ad6"
+      "sha256": "01fc2802f1f6fab6563c19024e71c53251838bac9b5ed87e9a6953da05bd4eb4"
     },
     {
       "path": "core/scripts/story_quest_route_plan.py",
-      "sha256": "5fd56a70f450908d18fbec41e4ed523e83f2c503719b6ce2c0d609da5e8acbe4"
+      "sha256": "71b8cf3cba309c4a851a1607f7f19d7fc15fabcdf9b477b19e48edcf724f912b"
     },
     {
       "path": "core/scripts/story_role_adoption.py",

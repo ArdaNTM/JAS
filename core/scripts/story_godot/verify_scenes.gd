@@ -5,6 +5,7 @@ const Lights = preload("res://practical_lights.gd")
 const Bench = preload("res://workbench.gd")
 const Rack = preload("res://wall_rack.gd")
 const Quest = preload("res://quest_route.gd")
+const Gates = preload("res://quest_passages.gd")
 
 func _initialize() -> void:
     verify.call_deferred()
@@ -120,7 +121,8 @@ func verify_location(row: Dictionary) -> bool:
                     textured = true
     var staged_view:=Staging.inspect(room,row)
     valid = (valid and not staged_view.is_empty() and not Lights.inspect(room,row,true).is_empty()
-             and not Bench.inspect(room,row).is_empty() and not Rack.inspect(room,row).is_empty() and not Quest.inspect(room,row).is_empty())
+             and not Bench.inspect(room,row).is_empty() and not Rack.inspect(room,row).is_empty() and not Quest.inspect(room,row).is_empty()
+             and not Gates.inspect(room,row).is_empty())
     for shot in staged_view.get("shots",[]):
         valid = valid and Staging.packed_camera(shot)!=null
     room.free()

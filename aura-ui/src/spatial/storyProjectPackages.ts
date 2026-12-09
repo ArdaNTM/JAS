@@ -278,6 +278,10 @@ export function projectExportSelection(
 }
 
 const GODOT_RECEIPT_BYTES = 600_000;
+const GODOT_EXTRA_TOOLS = [
+  ["quest_passages.gd"],
+  ["quest_passages.gd","portrait_light_study.gd","portrait_studio_controls.gd"],
+] as const;
 const GODOT_FILES = [
   "project.godot", "review.tscn", "review.gd", "portrait_review.gd",
   "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd",
@@ -296,10 +300,14 @@ export async function inspectStudioDelivery(
   ]);
   const basis = row(decodeBoundedLocalStoryObject(basisRaw,GODOT_RECEIPT_BYTES),
     ["surum","profil","proje_sha256","dizin_sha256","paketler","mekan_dayanaklari","sahneler_ayri"],"Godot aktarım dayanağı");
-  const receipt = row(decodeBoundedLocalStoryObject(receiptRaw,GODOT_RECEIPT_BYTES),
-    ["surum","profil","proje_sha256","dizin_sha256","kaynak_kaydi_sha256","karakter_sayisi","sahne_sayisi","dosyalar"],"Godot teslim makbuzu");
+  const rawReceipt=decodeBoundedLocalStoryObject(receiptRaw,GODOT_RECEIPT_BYTES);
+  const extended=rawReceipt.surum===2;
+  const receipt = row(rawReceipt,
+    ["surum","profil","proje_sha256","dizin_sha256","kaynak_kaydi_sha256","karakter_sayisi","sahne_sayisi","dosyalar",...(extended?["ek_kaynaklar"]:[])],"Godot teslim makbuzu");
+  const extraFiles=extended?GODOT_EXTRA_TOOLS.find(group=>ordered(receipt.ek_kaynaklar,[...group])):[];
   if (basis.surum !== 1 || basis.profil !== "yerel-kadro-birlesik-inceleme-1" || basis.sahneler_ayri !== true
-    || receipt.surum !== 1 || receipt.profil !== "yerel-godot-teslim-1"
+    || (!extended && receipt.surum !== 1) || receipt.profil !== (extended?"yerel-godot-teslim-2":"yerel-godot-teslim-1")
+    || !extraFiles
     || basis.proje_sha256 !== proof.sourceSha || basis.dizin_sha256 !== proof.indexSha
     || receipt.proje_sha256 !== proof.sourceSha || receipt.dizin_sha256 !== proof.indexSha) {
     throw Error("Teslim dosyaları seçili proje ve kadro diziniyle eşleşmiyor.");
@@ -345,7 +353,7 @@ export async function inspectStudioDelivery(
   if (receipt.kaynak_kaydi_sha256 !== await digest(basisCanonical)) {
     throw Error("Teslim makbuzu aynı Godot aktarım dayanağına ait değil.");
   }
-  const keys = [...GODOT_FILES,...actors.map(name=>`karakterler/${name}.tscn`),...scenes.map(name=>`mekanlar/${name}.tscn`)];
+  const keys = [...GODOT_FILES,...extraFiles,...actors.map(name=>`karakterler/${name}.tscn`),...scenes.map(name=>`mekanlar/${name}.tscn`)];
   const files = row(receipt.dosyalar,keys,"Godot teslim dosyaları");
   if (receipt.karakter_sayisi !== actors.length || receipt.sahne_sayisi !== scenes.length) {
     throw Error("Teslim makbuzundaki karakter veya sahne sayısı farklı.");
