@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 const origin=new URL(process.env.AURA_PREVIEW_URL||"http://127.0.0.1:4173");
 if (origin.protocol!=="http:"||origin.hostname!=="127.0.0.1") throw Error("Run only against the loopback production preview.");
@@ -47,6 +48,20 @@ try {
             try { await route.fulfill({json:{prewarm:"acknowledged",turns:null}}); }
             catch { /* The actual disclosed fetch was aborted on close. */ }
             return;
+          }
+          if (coreReads.filter(path=>path===url.pathname).length===3) {
+            const none={samples:0,median_ms:null,p95_ms:null};
+            return route.fulfill({json:{prewarm:"disabled",turns:{
+              active:false,waiting:false,sample_limit:32,
+              outcomes:{complete:1,stalled:2,total_timeout:1},
+              admission:none,provider_to_visible_text:none,completed_provider_to_cleanup:none,
+              ollama_reported:{load:none,prompt:none,generation:none},
+              local_stream_delivery:{
+                first_interim_write:{samples:1,median_ms:60,p95_ms:60},
+                deadlines:{first_text_timeout:0,stalled:1,total_timeout:1},
+                private_prompt:"This test value must never reach the diagnostic display",
+              },
+            }}});
           }
           return route.fulfill({json:{prewarm:"disabled",turns:null}});
         }
@@ -143,13 +158,39 @@ try {
       await read.waitFor();
       assert.equal(await page.getByText(/Model yükleme isteğini onayladı/).count(),0);
       assert.equal(coreReads.length,2,"a canceled optional read does not restart when returning");
+      // A third, explicit opt-in read can show local response delivery as a
+      // separate measurement; it may not imply that anything was heard.
+      await activate(read);
+      const delivery=page.getByText("İlk ara metni yerel bağlantıya gönderme beklemesi",{exact:true});
+      await delivery.waitFor();
+      const lastSend=await delivery.locator("xpath=following-sibling::dd[1]").textContent();
+      assert.match(lastSend,/60 ms/);
+      const delayed=page.getByText("Metni yerel bağlantıya gönderirken süre doldu (sonuçlara dahil)",{exact:true});
+      assert.equal(await delayed.locator("xpath=following-sibling::dd[1]").textContent(),"2");
+      await page.getByText(/Yerel gönderim, tarayıcıda görünmeyi veya hoparlörden duyulmayı doğrulamaz/u).waitFor();
+      assert.equal(await page.getByText(/This test value/u).count(),0);
+      assert.equal(coreReads.length,3);
+      const downloaded=page.waitForEvent("download",{timeout:3500});
+      await activate(button("Yerel yanıt adımlarını indir"));
+      const link=await downloaded;
+      assert.equal(link.suggestedFilename(),"aura-yerel-yanit-adimlari.json");
+      const plain=await readFile(await link.path(),"utf8");
+      const record=JSON.parse(plain);
+      assert.equal(record.cihaz_olcumu,false);
+      assert.equal(record.ilk_ara_metni_yerel_baglantiya_gonderme.ortanca_ms,60);
+      assert.deepEqual(record.gonderim_suresi_dolanlar,{ilk_metin:0,ara_metin:1,toplam:1});
+      assert.ok(plain.length<1600);
+      assert.doesNotMatch(plain,/This test value|Bearer|https?:|127\.0\.0\.1/u);
+      assert.equal(coreReads.length,3,"downloading read evidence performs no additional request");
       await keyboard(model);
+      assert.equal(await button("Yerel yanıt adımlarını indir").count(),0);
+      assert.equal(await delivery.count(),0);
 
       await activate(ready);
       await page.getByRole("region",{name:"Yerel Türkçe ses üretimi ölçümü",exact:true}).waitFor();
       assert.equal(await button("Türkçe ses üretimini sessizce ölç").isVisible(),true);
       assert.equal(await button("Mikrofonsuz Türkçe tanımayı ölç").isVisible(),true);
-      assert.deepEqual(coreReads,["/api/speech/live-diagnostics","/api/speech/live-diagnostics","/api/speech/health"]);
+      assert.deepEqual(coreReads,[...Array(3).fill("/api/speech/live-diagnostics"),"/api/speech/health"]);
       assert.equal(await composer.isVisible(),false);
       for (const name of names) assert.equal(optional().filter(path=>path.includes("/"+name+"-")).length,1);
       assert.deepEqual(wrong,[]);

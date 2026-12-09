@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T09:21:44.082523+00:00",
-  "git_commit": "c39dae55ca78a624c2e4f392b4826c1a482d05e1",
+  "generated_at": "2026-12-09T09:48:37.152523+00:00",
+  "git_commit": "3ff8662fddc9a4c6b7dcc35b68aca7dcab6a330f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1cf5a2dff5bfb4eab1aeac4922770ead1c1aee5e62cf039ce0be69d78a67d90d",
-  "file_count": 1086,
+  "release_digest": "sha256:68a543300ba1abcd9a7265ee9faff50a454869e33f5743589f3fd920040e21e4",
+  "file_count": 1087,
   "files": [
     {
       "path": ".gitattributes",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "0f1b7d726aff490f716f3625146a2dbae6d1dd56a5b16e24e2d7f671e5208356"
+      "sha256": "9e7dd32aa1ad1e348f34616856fbba4c8290350b322d7af556082d52d1c30e46"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -401,6 +401,10 @@
       "sha256": "72a361b79f7c12ae39a4c3c36a826753362f127927e1708f25725aaf665f0c82"
     },
     {
+      "path": "aura-ui/src/components/astralVoiceCutFocus.ts",
+      "sha256": "2e82626551db9dbc32e75e83518ca5f0c3a5d9b7ea91267ae20e4ad562884841"
+    },
+    {
       "path": "aura-ui/src/components/AstralWorkshopSample.tsx",
       "sha256": "51e74e22e72f1cdfa3f29cfa54de4f953b0371c43cbcc4f8b1ad44f1fb797114"
     },
@@ -614,7 +618,7 @@
     },
     {
       "path": "aura-ui/src/components/LiveVoiceDiagnostics.tsx",
-      "sha256": "f790a8f74a19c62bf9cda7a058c2b80e0054fe43167cdaf055b746b7cf9e3559"
+      "sha256": "663e26464401b1f98ad688952f9319472efbe10c990599bf3cc47980b5de5955"
     },
     {
       "path": "aura-ui/src/components/local-motion-pilot.css",
@@ -1794,7 +1798,7 @@
     },
     {
       "path": "aura-ui/src/voice/liveVoiceStatus.ts",
-      "sha256": "47c77cfe8f9bedcf3300cf154c60fd3e2c9ef861a9add9a5cbc62c0229ed2d3c"
+      "sha256": "04ded558a9fadd82252d87595df15c588f4930802674379ec612e6009676c47a"
     },
     {
       "path": "aura-ui/src/voice/localAcousticComparison.ts",
@@ -2598,7 +2602,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "f514b9137dd242deb9c7edcfed2cbbe9f29ab317794d389c5bbc8f7150835c6c"
+      "sha256": "83e4e850943c61b39032f2f2eb22da8772f23edfdf77b8431b6f4131e48896c8"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -2810,7 +2814,7 @@
     },
     {
       "path": "core/src/aura_core/application/live_voice_turn.py",
-      "sha256": "67a1bc563ed281c1bc0ca3b4eb5758ad394e05f699f3f1f9f0d30a307de67e5a"
+      "sha256": "4348b9af8714a4b1508f32b4060fe83f21d1a55d33d24a9af1410e978bee1e14"
     },
     {
       "path": "core/src/aura_core/application/live_voice_warmup.py",

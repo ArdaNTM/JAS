@@ -54,7 +54,7 @@ from aura_core.application.research_notices import ResearchCompletionNotices
 from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
 from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
-from aura_core.application.live_voice_turn import LiveVoiceTurnError, LiveVoiceTurnGovernor, TurnOutcome
+from aura_core.application.live_voice_turn import LiveVoiceTurn, LiveVoiceTurnError, LiveVoiceTurnGovernor, TurnOutcome
 from aura_core.application.installed_voice_model import InstalledVoiceModel, reviewed_voice_http_client
 from aura_core.application.live_voice_warmup import LiveVoiceWarmup, warm_local_ollama
 from aura_core.runtime.ollama_stage_timing import OllamaStageTiming
@@ -447,12 +447,57 @@ class TaskResponse(BaseModel):
     steps: list[dict[str, object]]
 
 
+class _VisibleAcousticBody(bytes):
+    """Private ASGI marker on one negotiated, nonterminal voice fragment."""
+
+    def __new__(cls, line: str, turn: LiveVoiceTurn, *, visible: bool):
+        chunk = super().__new__(cls, line.encode("utf-8"))
+        chunk.turn = turn
+        chunk.visible = visible
+        chunk.deadline, chunk.reason = turn.next_deadline()
+        return chunk
+
+
+class _AcousticWriteExpired(RuntimeError):
+    """The client did not receive this one acoustic fragment within budget."""
+
+
 class _RetiringVoiceResponse(StreamingResponse):
     """Own generator retirement even when disconnect interrupts ASGI send."""
 
     async def stream_response(self, send: Send) -> None:
+        expired = False
+
+        async def send_body(message):
+            body = message.get("body")
+            if not isinstance(body, _VisibleAcousticBody):
+                await send(message)
+                return
+
+            def expired_write() -> None:
+                body.turn.outcome = body.reason
+                body.turn.output_deadline_hit = True
+                raise _AcousticWriteExpired
+
+            loop = asyncio.get_running_loop()
+            started = loop.time()
+            if started >= body.deadline:
+                expired_write()
+            try:
+                async with asyncio.timeout_at(body.deadline) as deadline:
+                    # Only plain bytes cross the application transport.
+                    await send({**message, "body": bytes(body)})
+                if body.visible:
+                    body.turn.observe_local_write(loop.time() - started)
+            except TimeoutError:
+                if not deadline.expired():
+                    raise
+                expired_write()
+
         try:
-            await super().stream_response(send)
+            await super().stream_response(send_body)
+        except _AcousticWriteExpired:
+            expired = True
         finally:
             # Starlette's async-for does not aclose the producer when its
             # send await is cut between yields. Retire on this same task,
@@ -461,6 +506,17 @@ class _RetiringVoiceResponse(StreamingResponse):
             if close is not None:
                 with move_on_after(1.7, shield=True):
                     await close()
+        if expired:
+            # A writable client can distinguish delivery failure from a
+            # slow model. Send no partial text, raw error, or further speech.
+            # If even this one status cannot get through, only its own
+            # short cleanup window is affected; the provider is already free.
+            with move_on_after(.1):
+                await send({
+                    "type": "http.response.body",
+                    "body": b'{"error":"live_voice_delivery_timeout"}\n',
+                    "more_body": False,
+                })
 
 
 def create_api(
@@ -2228,7 +2284,13 @@ def create_api(
                             turn.visible_text(fragment)
                         delta_line = json.dumps({"delta": fragment}, ensure_ascii=False) + "\n"
                         if not atomic:
-                            yield delta_line
+                            # An undelivered acoustic fragment may otherwise
+                            # hold the sole reviewed voice slot outside the
+                            # provider-read timeout. Use the same deadline.
+                            if turn is not None and acoustic_terminal_write:
+                                yield _VisibleAcousticBody(delta_line, turn, visible=bool(fragment.strip()))
+                            else:
+                                yield delta_line
                     if terminal:
                         completed = True
                         if turn is not None and turn.first_text_at is None:
@@ -2255,7 +2317,8 @@ def create_api(
                 if not completed:
                     raise ValueError("Inference stream did not complete")
             except (asyncio.CancelledError, GeneratorExit):
-                if turn is not None and turn.outcome not in (TurnOutcome.COMPLETE, TurnOutcome.TOKEN_LIMIT):
+                if (turn is not None and not turn.output_deadline_hit
+                        and turn.outcome not in (TurnOutcome.COMPLETE, TurnOutcome.TOKEN_LIMIT)):
                     turn.outcome = TurnOutcome.DISCONNECTED
                 raise
             except LiveVoiceTurnError as exc:

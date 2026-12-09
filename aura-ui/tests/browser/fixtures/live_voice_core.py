@@ -60,6 +60,8 @@ _RETAIN_TURN = "Onaylanan ilk sesi tamamla."
 _RETAIN_TEXT = "İlk ses onaylandı."
 _STALLED_CLIENT_TURN = "Yalıtılmış bekleyen istemci."
 _STALLED_CLIENT_TEXT = "Teras"
+_STALLED_INTERIM_TURN = "Yalıtılmış ara metin istemcisi."
+_STALLED_INTERIM_TEXT = "Çatı"
 _CUT_TURNS = {_REMOTE_CUT_TURN: ("synthesis", _REMOTE_CUT_TEXT),
               _DECODE_CUT_TURN: ("decode", _DECODE_CUT_TEXT)}
 
@@ -99,6 +101,10 @@ class Observation:
         self.stalled_client_write = asyncio.Event()
         self.stalled_client_release = asyncio.Event()
         self.stalled_client_provider_closed = asyncio.Event()
+        self.interim_writer_offered = 0
+        self.interim_writer_canceled = 0
+        self.interim_provider_closed = 0
+        self.interim_writer_delivered = 0
         self.silent_clip_generated = False
         self.silent_ack_waiting = False
         self.silent_provider_closed = asyncio.Event()
@@ -143,6 +149,10 @@ class Observation:
             "stalled_client_write": self.stalled_client_write.is_set(),
             "stalled_client_release": self.stalled_client_release.is_set(),
             "stalled_client_provider_closed": self.stalled_client_provider_closed.is_set(),
+            "interim_writer_offered": self.interim_writer_offered,
+            "interim_writer_canceled": self.interim_writer_canceled,
+            "interim_provider_closed": self.interim_provider_closed,
+            "interim_writer_delivered": self.interim_writer_delivered,
             "silent_ack_waiting": self.silent_ack_waiting,
             "silent_provider_closed": self.silent_provider_closed.is_set(),
             "silent_ack_released": self.release_silent_ack.is_set(),
@@ -202,11 +212,11 @@ def daemon(evidence: Observation) -> FastAPI:
             return {"done": True, "done_reason": "load"}
         assert request_body["think"] is False
         turn = request_body["messages"][-1]
-        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _UNCERTAINTY, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, *_CUT_TURNS)
+        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _UNCERTAINTY, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, _STALLED_INTERIM_TURN, *_CUT_TURNS)
         if turn["content"] == _RECOVERY_TURN:
             excluded = (_SILENT_TURN, _SILENT_TEXT, *_CUT_TURNS, _REMOTE_CUT_TEXT,
                         _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL,
-                        _STALLED_CLIENT_TURN, _STALLED_CLIENT_TEXT)
+                        _STALLED_CLIENT_TURN, _STALLED_CLIENT_TEXT, _STALLED_INTERIM_TURN, _STALLED_INTERIM_TEXT)
             evidence.recovery_context_valid = all(
                 marker not in prior["content"]
                 for prior in request_body["messages"][:-1]
@@ -248,6 +258,12 @@ def daemon(evidence: Observation) -> FastAPI:
                     await asyncio.Event().wait()  # Final Ollama row, stalled HTTP transport.
                 finally:
                     evidence.stalled_client_provider_closed.set()
+            elif turn["content"] == _STALLED_INTERIM_TURN:
+                try:
+                    yield (json.dumps({"message":{"content":_STALLED_INTERIM_TEXT},"done":False}) + "\n").encode()
+                    await asyncio.Event().wait()  # Incomplete provider row: there is no fallback footer.
+                finally:
+                    evidence.interim_provider_closed += 1
             elif turn["content"] == _ATOMIC:
                 evidence.atomic_record_offered = True
                 # One already complete provider row, not two packets and
@@ -324,7 +340,7 @@ class SyntheticRecognition:
                 else _UNCERTAINTY if first < .95
                 else _ATOMIC if first < .98 else _SILENT_TURN if first < .995 else _RECOVERY_TURN if first < 1.01
                 else _REMOTE_CUT_TURN if first < 1.04 else _DECODE_CUT_TURN if first < 1.08
-                else _REPLACE_TURN if first < 1.15 else _RETAIN_TURN}
+                else _REPLACE_TURN if first < 1.15 else _STALLED_INTERIM_TURN if first < 1.24 else _RETAIN_TURN}
 
     async def close_session(self, session_id):
         self.armed.discard(session_id)
@@ -395,6 +411,17 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
                     and b'"voice_terminal": 1' in message["body"]):
                     evidence.stalled_client_write.set()
                     await asyncio.wait_for(evidence.stalled_client_release.wait(), 6)
+                if (message["type"] == "http.response.body" and
+                        json.dumps({"delta":_STALLED_INTERIM_TEXT},ensure_ascii=False).encode() in message.get("body", b"")):
+                    evidence.interim_writer_offered += 1
+                    try:
+                        # The outer production writer must preempt this. A
+                        # separate test ceiling bounds a failing fixture.
+                        await asyncio.wait_for(asyncio.Event().wait(), 12)
+                    except asyncio.CancelledError:
+                        evidence.interim_writer_canceled += 1
+                        raise
+                    evidence.interim_writer_delivered += 1
                 await send(message)
             await super().stream_response(hold)
 

@@ -21,6 +21,9 @@ const ownScripts="scripts/";
 const checks = [
   { id:"yanit-zinciri", path:ownTest+"verified-voice-core.mjs", expects:/PASS Chromium → Vite → Core/,
     fact:"Yerel Core, model uç zamanlaması ve ilk güvenli sesin tutulmaması." },
+  { id:"bekleyen-istemciden-donus", path:ownTest+"verified-voice-delivery-recovery.mjs",
+    expects:/PASS 1280: real Core interim HTTP writer timed out/,
+    fact:"Sıkışan istemci eski ara yanıtı duyurmaz; yeni gerçek arayüz hitabı kendi yerel sesini sıraya alır." },
   { id:"dijital-ses", path:ownTest+"acoustic-targeted-interrupt.mjs", args:["--lead-in-only"], expects:/PASS acoustic cut synchronously revokes/,
     fact:"Sanal ses örnekleri, ilk sessizlik ve sonraki doğal durak." },
   { id:"onay-sirasi", path:ownTest+"acoustic-targeted-interrupt.mjs", args:["--ack-handoff-only"], expects:/PASS/,

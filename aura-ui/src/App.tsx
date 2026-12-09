@@ -13,6 +13,7 @@ import { restoreAstralDisclosureFocus } from "./components/astralDisclosureFocus
 import { astralCapturePresentation } from "./components/astralCapturePresentation";
 import { astralActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
+import { cutWithAstralFocus } from "./components/astralVoiceCutFocus";
 import { astralCoreConnection, astralPresence, astralVoiceOutputNotice, crestOwnsActivityNotice, crestSessionWithReplay } from "./components/astralPresence";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
@@ -1555,7 +1556,10 @@ export default function App() {
         <div className="astral-actions">
           {llmOffline && <span className="astral-degraded" role="status">Yerel dil modeli kullanılamıyor</span>}
           {fullDuplex.conversationActive && (fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
-            <button type="button" className="astral-pill" onClick={() => void fullDuplex.interruptAndListen()}>Kes ve dinle</button>}
+            <button type="button" className="astral-pill" data-astral-voice-cut
+              onClick={event => cutWithAstralFocus({source:event.currentTarget, trusted:event.isTrusted}, () => {
+                void fullDuplex.interruptAndListen();
+              })}>Kes ve dinle</button>}
           {!drawer && captureStop}
           <AstralHomeUtility>{choose=><>
             <section aria-label="Ses ayarları">
