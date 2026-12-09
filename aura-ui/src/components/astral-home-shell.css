@@ -59,3 +59,9 @@
 @media (forced-colors:active) {
   .astral-capability-heading:focus-visible { outline-color:Highlight; }
 }
+
+/* Quiet-home telemetry is informational. Keep it above the taskbar-like
+   latch so a reply can start or finish without moving the next touch target. */
+.astral-dashboard[data-quiet-home=true] .astral-bottom > [data-voice-session-status] {
+  order:-1;
+}

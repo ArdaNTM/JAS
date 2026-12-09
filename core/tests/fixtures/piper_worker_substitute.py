@@ -48,6 +48,28 @@ async def serve():
     worker = PiperWorker((sys.executable, "-u", __file__, "worker", sys.argv[2]),
                          recover_warm_after_cut=os.getenv("PIPER_STANDIN_RECOVER_WARM") == "1")
 
+    if gate := os.getenv("PIPER_STANDIN_RECOVERY_REAP_GATE"):
+        actual_dispose = worker._dispose
+        retired_children = 0
+
+        async def hold_recovery_result(child):
+            nonlocal retired_children
+            retired_children += 1
+            index = retired_children
+            result = await actual_dispose(child)
+            if index == 2:
+                # The actual child has been signalled and reaped. Hold only
+                # result delivery, like delayed scheduling of the cleanup task.
+                Path(gate + ".waiting").write_text(str(child.pid), encoding="utf-8")
+                async with asyncio.timeout(4):
+                    while not Path(gate).exists():
+                        await asyncio.sleep(.005)
+                if os.getenv("PIPER_STANDIN_RECOVERY_REAP_UNCONFIRMED") == "1":
+                    return False
+            return result
+
+        worker._dispose = hold_recovery_result
+
     async def call(ctx, params):
         result = await worker.synthesize((params.arguments or {})["text"])
         return CallToolResult(content=[], structuredContent=result)

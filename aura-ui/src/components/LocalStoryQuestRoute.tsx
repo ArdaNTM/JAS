@@ -2,10 +2,12 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import { STORY_LIMIT } from "../spatial/storyCostumeDraft";
 import {
-  changeQuestRoom, CLOSED_QUEST_PREVIEW, eligibleQuestRooms, emptyQuestStep, inspectQuestRoute,
-  makeQuestReceipt, moveQuestStep, questPreviewTurn, QUEST_LIMIT, QUEST_TEXT, readQuestRoute, readQuestStory,
+  changeQuestRoom, chooseQuestPlayer, CLOSED_QUEST_PREVIEW, eligibleQuestRooms, emptyQuestStep, findQuestPlayer,
+  inspectQuestRoute, makeQuestReceipt, moveQuestStep, questGuideChoices, questPlayerChoices, questPreviewTurn,
+  QUEST_LIMIT, QUEST_TEXT, readQuestRoute, readQuestStory,
   seedQuest, type QuestPreview, type QuestReceipt, type QuestRoute, type QuestRoom, type QuestStep, type QuestStory,
 } from "../spatial/storyQuestRoute";
+import QuestPlayerEvidence from "./QuestPlayerEvidence";
 import "./localStoryQuestRoute.css";
 
 type Source = Readonly<{ story: QuestStory; bytes: ArrayBuffer; serial: number }>;
@@ -158,6 +160,15 @@ function QuestEditor({ source }: { source: Source }) {
   const free = eligibleQuestRooms(draft, source.story);
   return <>
     <h4>{source.story.title}</h4>
+    <QuestPlayerCard route={draft} story={source.story} disabled={pending}
+      onSelect={id => {
+        try {
+          const next = chooseQuestPlayer(draft, source.story, id);
+          const actor = findQuestPlayer(source.story.rooms, id);
+          commit(next, actor ? `${actor.name} oynanabilir karakter olarak seçildi.` : "Rota ışık işaretine döndü.");
+        } catch (reason) { setNote(issue(reason)); }
+      }} />
+    {draft.surum === 2 && <QuestPlayerEvidence key={draft.oyuncu} actor={draft.oyuncu} source={source.bytes} />}
     <fieldset disabled={pending}>
       <legend>Ad ve durak sırası</legend>
       <TextField name="Görev rotasının adı" value={draft.ad} max={QUEST_TEXT.ad}
@@ -188,7 +199,7 @@ function QuestEditor({ source }: { source: Source }) {
               <label className="aura-stage-field">{label} karakteri
                 <select value={item.karakter ?? ""} onChange={event => changeStep(index, { karakter: event.currentTarget.value || null })}>
                   <option value="">Karakter gerekmez</option>
-                  {room.actors.map(actor => <option key={actor.id} value={actor.id}>{actor.name}</option>)}
+                  {questGuideChoices(draft, room).map(actor => <option key={actor.id} value={actor.id}>{actor.name}</option>)}
                 </select>
               </label>
             </div>
@@ -233,6 +244,36 @@ function QuestEditor({ source }: { source: Source }) {
   </>;
 }
 
+function QuestPlayerCard({ route, story, disabled, onSelect }: {
+  route: QuestRoute; story: QuestStory; disabled: boolean; onSelect: (id: string | null) => void;
+}) {
+  const selected = route.surum === 2 ? findQuestPlayer(story.rooms, route.oyuncu) : null;
+  const players = questPlayerChoices(route, story);
+  return <fieldset className="story-quest-player" disabled={disabled}>
+    <legend>Rotada kimi yöneteceksin?</legend>
+    <div className="story-quest-player-grid">
+      <label className="aura-stage-field">Oynanabilir karakter
+        <select value={selected?.id ?? ""} onChange={event => onSelect(event.currentTarget.value || null)}>
+          <option value="">Işık işareti</option>
+          {story.rooms.map(room => <optgroup key={room.id} label={room.name}>
+            {players.filter(player => player.homeId === room.id).map(player => <option
+              key={player.id} value={player.id} disabled={player.guide}>{player.name}{player.guide ? " (rehber)" : ""}</option>)}
+          </optgroup>)}
+        </select>
+      </label>
+      <dl className="story-quest-player-summary">
+        <dt>Rotadaki oyuncu</dt><dd data-quest="player">{selected?.name ?? "Işık işareti"}</dd>
+        {selected ? <><dt>Öyküdeki mekânı</dt><dd>{selected.homeName}</dd></>
+          : <><dt>Plan biçimi</dt><dd>Sürüm 1</dd></>}
+      </dl>
+    </div>
+    {selected
+      ? <p>Godot projesi onaylı karakteri kullanır. Kendi mekânında aynı kişi iki kez görünmez.</p>
+      : <p>Işık işareti eski rotalarla aynı şekilde çalışır. İstersen öyküdeki bir karakteri seç.</p>}
+    <p>Bir durağa rehber seçilen kişi aynı rotanın oyuncusu olamaz.</p>
+  </fieldset>;
+}
+
 function TextField({ name, value, max, multiline, onEdit }: {
   name: string; value: string; max: number; multiline?: boolean; onEdit: (next: string) => void;
 }) {
@@ -269,6 +310,7 @@ function QuestWalk({ route, rooms, position, disabled, onTurn }: {
   }, [position]);
   const current = route.adimlar[position.index];
   const room = current && rooms.find(row => row.id === current.mekan);
+  const player = route.surum === 2 ? findQuestPlayer(rooms, route.oyuncu) : null;
   return <fieldset className="story-quest-walk">
     <legend>Durak sırası önizlemesi</legend>
     <p>Bu bir metin önizlemesi. Üç boyutlu hareket, onaylı Godot projesinde yapılır.</p>
@@ -284,6 +326,7 @@ function QuestWalk({ route, rooms, position, disabled, onTurn }: {
         <div className="story-quest-preview">
           {position.phase === "done" ? <p role="status">Rota önizlemesi tamamlandı.</p> : current && room && <>
             <p><strong>{room.name}</strong> · {current.hedef}</p>
+            {player && <p data-quest="current-player">Oyuncu: {player.name}</p>}
             {current.karakter && <p>Karakter: {room.actors.find(actor => actor.id === current.karakter)?.name}</p>}
             {position.phase === "clue" && <p data-quest="clue"><strong>İpucu:</strong> {current.ipucu}</p>}
             <button type="button" className="astral-pill" ref={clueButton} disabled={position.phase === "clue"} onClick={() => turn("clue")}>İpucunu incele</button>

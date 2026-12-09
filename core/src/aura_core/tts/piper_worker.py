@@ -64,14 +64,20 @@ class PiperWorker:
             await process.communicate()
         return process.returncode is not None
 
-    async def _stop(self) -> bool:
+    async def _stop(self, *, timed_out_recovery: bool = False) -> bool:
         process, self._process = self._process, None
         self._confirmed = None
         if process is not None:
-            self._continuity = PiperContinuityState.UNCONFIRMED
+            # A timed-out restart is still in progress until retirement is
+            # confirmed. A lock-free diagnostics read must not mistake cleanup
+            # for a terminal, unconfirmed outcome.
+            if not timed_out_recovery:
+                self._continuity = PiperContinuityState.UNCONFIRMED
             if not await self._dispose(process):
+                self._continuity = PiperContinuityState.UNCONFIRMED
                 return False
-        self._continuity = PiperContinuityState.COLD
+        self._continuity = (PiperContinuityState.TIMEOUT if timed_out_recovery
+                            else PiperContinuityState.COLD)
         return True
 
     def _retire_late_spawn(self, spawn: asyncio.Task) -> None:
@@ -138,8 +144,7 @@ class PiperWorker:
                 await self._stop()
                 raise
             except TimeoutError:
-                retired = await self._stop()
-                self._continuity = PiperContinuityState.TIMEOUT if retired else PiperContinuityState.UNCONFIRMED
+                await self._stop(timed_out_recovery=True)
             except Exception:
                 # A warm-up failure cannot retry on its own or leave a
                 # partially initialized child for a real turn to inherit.

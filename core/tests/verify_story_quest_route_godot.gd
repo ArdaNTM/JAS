@@ -54,6 +54,12 @@ func verify() -> void:
     quest.intro.pressed.emit()
     if quest.state!="search" or quest.cursor!=0 or not first["hedef"] in quest.objective_label.text:
         fail("Başlatma ilk gerçek hedefi açmadı.");return
+    if int(viewer.data["quest_route"]["plan"]["surum"])==1:
+        if not quest.avatar is MeshInstance3D or not quest.play_mount.is_empty():
+            fail("V1 rotası önceki soyut işaretini korumalı.");return
+        for actor in viewer.cast_nodes.values():
+            if not actor.visible:
+                fail("V1 rotası yerleşik bir kişiyi gizledi.");return
     if quest.clue_label.is_visible_in_tree() or not quest.read_button.disabled:
         fail("Yaklaşmadan ipucunun içeriği görünmemeli.");return
     await key(KEY_E,true)

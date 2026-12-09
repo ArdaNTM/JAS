@@ -19,7 +19,7 @@ from aura_core.mcp.provider import ProviderDefinition, ProviderRegistry
 from aura_core.kernel.services import ServiceCategory, ServiceDefinition, ServiceRegistry
 from aura_core.tts.provider_bootstrap import BundledAntaliaProvider
 from test_live_voice_warmup import _serve
-from test_piper_recover_warm import FIXTURE, cancel, read_trace, stage
+from test_piper_recover_warm import FIXTURE, cancel, read_trace, reaped, stage
 
 AUTH = {"Authorization": "Bearer " + "t" * 40}
 URL = "/api/speech/sessions"
@@ -106,6 +106,53 @@ def test_actual_worker_restart_reported_after_owner_cut_before_following_request
                 assert [row["kind"] for row in read_trace(events)].count("synthesize") == 1
                 assert played == []
             finally:
+                if not started.done():
+                    await cancel(started)
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize(("unconfirmed", "expected"), [("0", "timeout"), ("1", "unconfirmed")])
+def test_owner_observes_restart_until_timed_out_child_retirement_is_known(tmp_path, unconfirmed, expected):
+    async def verify():
+        release = tmp_path / "reap-allowed"
+        waiting = release.with_suffix(".waiting")
+        async with local_fixture(
+            tmp_path,
+            PIPER_STANDIN_DELAY_RECOVERY_SECONDS="60",
+            PIPER_STANDIN_READY_TIMEOUT=".4",
+            PIPER_STANDIN_RECOVERY_REAP_GATE=str(release),
+            PIPER_STANDIN_RECOVERY_REAP_UNCONFIRMED=unconfirmed,
+        ) as (_, http, _, events, _, played):
+            assert (await http.post(URL, headers=AUTH, json=SESSION)).status_code == 200
+            started = asyncio.create_task(http.post(URL + "/speak", headers=AUTH, json={
+                **SESSION, "text": "Bekle", "speech_request_id": str(uuid4()),
+            }))
+            try:
+                (old,) = await stage(events, "synthesize", 1)
+                assert (await http.post(URL + "/interrupt", headers=AUTH, json=SESSION)).status_code == 200
+                assert (await started).status_code == 409
+                async with asyncio.timeout(3):
+                    while not waiting.exists() or not waiting.read_text():
+                        await asyncio.sleep(.005)
+                replacement = int(waiting.read_text())
+                assert replacement != old
+                reaped(old)
+                reaped(replacement)
+                assert await status(http) == {"state":"restarting", "recovery_enabled":True, "read":"observed"}
+                assert await status(http) == {"state":"restarting", "recovery_enabled":True, "read":"observed"}
+                release.touch()
+                async with asyncio.timeout(3):
+                    while (observed := await status(http))["state"] == "restarting":
+                        await asyncio.sleep(.005)
+                assert observed == {"state":expected, "recovery_enabled":True, "read":"observed"}
+                assert await status(http) == observed
+                assert read_trace(events) == [
+                    {"kind": "spawn", "pid": old}, {"kind": "ready", "pid": old},
+                    {"kind": "synthesize", "pid": old}, {"kind": "spawn", "pid": replacement},
+                ]
+                assert played == []
+            finally:
+                release.touch()
                 if not started.done():
                     await cancel(started)
     asyncio.run(verify())
