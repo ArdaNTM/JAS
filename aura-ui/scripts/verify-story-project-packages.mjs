@@ -16,6 +16,8 @@ const browser = await chromium.launch({
 });
 const passageOutput = process.env.AURA_PROJECT_PASSAGE_EVIDENCE;
 const passageHashes=[];
+const routeOutput = process.env.AURA_PROJECT_ROUTE_EVIDENCE;
+const routeHashes=[];
 const sha = value => createHash("sha256").update(value).digest("hex");
 const file = (name, buffer) => ({ name, buffer, mimeType: "application/json" });
 const source = await readFile(join(folder, "proje-kaynagi-onayli.json"));
@@ -34,6 +36,145 @@ const studio = studioRoot ? {
   basis: await readFile(join(studioRoot,"aura-proje-aktarim-kaynagi.json")),
   receipt: await readFile(join(studioRoot,"aura-proje-dosyalari.json")),
 } : null;
+async function inspectRouteAuthoring(page,width,editor) {
+  assert.ok(files.length>=3, "Use a native checked studio with at least three reviewed batches.");
+  const actor=plan.characters[0];
+  const [middle,final]=[1,2].map(index=>JSON.parse(files[index].buffer).locations);
+  assert.ok(middle.length>=2&&final.length>=1);
+  const mid=middle[0].id,end=final[0].id;
+  const show=editor.getByRole("button",{name:"Paket rotasını tasarla",exact:true});
+  await show.click();
+  const route=editor.getByRole("region",{name:"Sıralı paket rotası taslağı",exact:true});
+  await route.getByRole("heading",{name:"Sıralı paket rotası · Sürüm 2",exact:true}).waitFor();
+  assert.equal(await route.getByRole("heading",{name:"Sıralı paket rotası · Sürüm 2",exact:true})
+    .evaluate(node=>node===document.activeElement),true);
+  assert.equal(await editor.getByRole("button",{name:"İncelenen geçidi indir",exact:true}).count(),0);
+  const review=route.getByRole("button",{name:"Rotayı incele",exact:true});
+  const result=route.getByRole("region",{name:"İncelenen paket rotası",exact:true});
+  const download=route.getByRole("button",{name:"İncelenen rotayı indir",exact:true});
+  const pickActor=route.getByLabel("Rotanın ilk çıkışındaki oyuncu",{exact:true});
+  const permit=route.getByRole("checkbox");
+  const add=route.getByRole("button",{name:"Rotaya geçit ekle",exact:true});
+  const remove=route.getByRole("button",{name:"Son geçidi çıkar",exact:true});
+  const label=(index,end)=>index+". geçit · "+end;
+  const field=(i,end,role)=>route.getByLabel(label(i,end)+" "+role,{exact:true});
+  function fieldGroup(index,end){return route.getByRole("group",{name:label(index,end),exact:true});}
+  const named=(i,end)=>field(i,end,"işareti adı");
+  const coord=(index,end,axis)=>fieldGroup(index,end).getByRole("spinbutton",{name:label(index,end)+" "+axis,exact:true});
+  async function place(i,side,pack,room,name,x,z){
+    await field(i,side,"paketi").selectOption(String(pack));
+    await field(i,side,"mekân dilimi").selectOption(room);
+    await named(i,side).fill(name);
+    await coord(i,side,"yatay konumu").fill(String(x));
+    await coord(i,side,"derinliği").fill(String(z));
+  }
+  assert.equal(await pickActor.isDisabled(),true);
+  assert.equal(await permit.isDisabled(),true);
+  assert.equal(await remove.isDisabled(),true);
+  const descriptions=await route.locator("input[aria-describedby]").evaluateAll(nodes=>nodes.map(node=>node.getAttribute("aria-describedby")));
+  assert.equal(descriptions.length,8);
+  assert.equal(new Set(descriptions).size,8);
+  await review.click();
+  await route.getByRole("alert").getByText(/1\. geçidin çıkışı için bir paket seç/u).waitFor();
+  await place(1,"Çıkış",1,actor.location,"Avludan çıkış",165,190);
+  await place(1,"Varış",2,mid,"İkinci avluya giriş",-165,188);
+  assert.equal(await field(2,"Çıkış","paketi").inputValue(),"");
+  assert.equal(await field(2,"Çıkış","mekân dilimi").inputValue(),"");
+  await place(2,"Çıkış",2,middle[1].id,"İkinci avludan çıkış",-106,188);
+  await place(2,"Varış",3,end,"Üçüncü avluya giriş",-171,186);
+  await pickActor.selectOption(actor.id);
+  await permit.check();
+  await review.click();
+  await route.getByRole("alert").getByText(/önceki varışla aynı paket ve mekân/u).waitFor();
+  await field(2,"Çıkış","mekân dilimi").selectOption(mid);
+  assert.equal(await named(2,"Çıkış").inputValue(),"");
+  assert.equal(await coord(2,"Çıkış","derinliği").inputValue(),"");
+  assert.equal(await permit.isChecked(),false);
+  await place(2,"Çıkış",2,mid,"İkinci avludan çıkış",-106,188);
+  await permit.check();
+  await review.click();
+  await route.getByRole("alert").getByText(/en az 60 cm/u).waitFor();
+  await coord(2,"Çıkış","yatay konumu").fill("171");
+  await coord(2,"Çıkış","derinliği").fill("191");
+  await review.click();
+  await route.getByRole("alert").getByText(/açıkça izin/u).waitFor();
+  await permit.check();
+  await review.press("Enter");
+  await result.waitFor();
+  assert.equal(await result.evaluate(node=>node===document.activeElement),true);
+  await add.click();
+  await route.getByText(/^3 geçit taslağı/u).waitFor();
+  assert.equal(await field(3,"Çıkış","paketi").inputValue(),"");
+  assert.equal(await download.count(),0);
+  assert.equal(await permit.isChecked(),false);
+  await remove.click();
+  await route.getByText(/^2 geçit taslağı/u).waitFor();
+  assert.equal(await named(2,"Varış").inputValue(),"Üçüncü avluya giriş");
+
+  // Test actual async digest ordering: don't let a stale just-engineered
+  // revision restore a download after the user edits its final stop.
+  await page.evaluate(()=>{
+    const subtle=crypto.subtle;
+    const digest=subtle.digest.bind(subtle);
+    const gate=Promise.withResolvers(),settled=Promise.withResolvers();
+    window.__routeDigestRelease=gate.resolve;
+    window.__routeDigestSettled=settled.promise;
+    window.__routeDigestRestore=()=>{subtle.digest=digest;};
+    subtle.digest=async (...args)=>{
+      await gate.promise;
+      try { return await digest(...args); }
+      finally { settled.resolve(); }
+    };
+  });
+  try {
+    await permit.check();
+    await review.click();
+    await route.getByRole("button",{name:"Rota izi hesaplanıyor…",exact:true}).waitFor();
+    await named(2,"Varış").fill("Üçüncü avlu sonu");
+    await page.evaluate(async ()=>{
+      window.__routeDigestRelease();
+      await window.__routeDigestSettled;
+      // Allow the production digest continuation and any React commit.
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    });
+    assert.equal(await download.count(),0);
+    assert.equal(await permit.isChecked(),false);
+  } finally { await page.evaluate(()=>{window.__routeDigestRelease();window.__routeDigestRestore();}); }
+  await named(2,"Varış").fill("Üçüncü avluya giriş");
+  await permit.check();
+  await review.click();
+  await result.waitFor();
+  const finalEdges=result.getByRole("list",{name:"Onaylanan sıralı geçitler"}).getByRole("listitem");
+  assert.equal(await finalEdges.count(),2);
+  assert.match(await finalEdges.first().textContent(),new RegExp(actor.location+"[\\s\\S]*"+mid));
+  assert.match(await finalEdges.last().textContent(),new RegExp(mid+"[\\s\\S]*"+end));
+  assert.equal(await result.evaluate(node=>node.scrollWidth>node.clientWidth+2),false);
+  const [saved]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  assert.equal(saved.suggestedFilename(),"aura-paket-rotasi.json");
+  const raw=await readFile(await saved.path());
+  const digest=sha(raw);
+  assert.equal(digest,await result.locator("[data-story-route-digest]").textContent());
+  assert.deepEqual(JSON.parse(raw),{
+    surum:2,calisma_sha256:sha(studio.receipt),oyuncu:{paket:1,kimlik:actor.id,tasima:true},baglantilar:[
+      {kimlik:"rota-gecidi-1",cikis:{paket:1,mekan:actor.location,ad:"Avludan çıkış",x_cm:165,derinlik_cm:190},
+        varis:{paket:2,mekan:mid,ad:"İkinci avluya giriş",x_cm:-165,derinlik_cm:188}},
+      {kimlik:"rota-gecidi-2",cikis:{paket:2,mekan:mid,ad:"İkinci avludan çıkış",x_cm:171,derinlik_cm:191},
+        varis:{paket:3,mekan:end,ad:"Üçüncü avluya giriş",x_cm:-171,derinlik_cm:186}},
+    ],
+  });
+  await mkdir(routeOutput,{recursive:true});
+  await writeFile(join(routeOutput,`rota-${width}.json`),raw);
+  routeHashes.push(digest);
+  await editor.getByRole("button",{name:"Rota taslağını kapat",exact:true}).click();
+  await result.waitFor({state:"detached"});
+  await show.click();
+  await route.waitFor();
+  assert.equal(await field(1,"Çıkış","paketi").inputValue(),"");
+  assert.equal(await download.count(),0);
+  await editor.getByRole("button",{name:"Rota taslağını kapat",exact:true}).click();
+  console.log(`PASS ${width}: exact explicit package route ${digest}`);
+}
+
 try {
   for (const width of [390, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, acceptDownloads: true,
@@ -189,6 +330,7 @@ try {
             passageHashes.push(digest);
             console.log(`PASS ${width}: exact explicit package passage ${digest}`);
           }
+          if(routeOutput) await inspectRouteAuthoring(page,width,editor);
           if (saved.surum===2) {
             for (const alteration of ["missing","unknown"]) {
               const stale=structuredClone(saved);
@@ -249,5 +391,9 @@ try {
   if(passageOutput) {
     assert.equal(passageHashes.length,2);
     assert.equal(passageHashes[0],passageHashes[1]);
+  }
+  if(routeOutput) {
+    assert.equal(routeHashes.length,2);
+    assert.equal(routeHashes[0],routeHashes[1]);
   }
 } finally { await browser.close(); }

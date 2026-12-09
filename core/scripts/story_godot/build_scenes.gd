@@ -199,6 +199,66 @@ func inspect_face_craft(node: Node3D, expected: bool) -> bool:
         item.set_surface_override_material(0,painted)
     return count==(1 if expected else 0)
 
+func bind_lip_pigment(node: Node3D, face_craft: bool) -> bool:
+    # Old authorized packages are still readable. New contours identify the
+    # actual lip parts; do not enable vertex-color painting on any other mesh.
+    var contours:Dictionary={}
+    var paints:Dictionary={}
+    for child in all_nodes(node):
+        if not child is MeshInstance3D:continue
+        var item:=child as MeshInstance3D
+        var extras:Dictionary=item.get_meta("extras",{})
+        if not extras.has("aura_lip_contour"):continue
+        var part:=str(extras.get("aura_portrait_part",""))
+        if (not face_craft or extras["aura_lip_contour"]!="biçimli-dudak-1"
+            or part not in ["lip-upper","lip-lower","lip-seam"] or contours.has(part)
+            or not item.skin or not item.mesh or item.mesh.get_surface_count()!=1
+            or item.get_blend_shape_count()<1 or item.mesh.get_blend_shape_name(0)!="Gülümseme"):
+            return false
+        contours[part]=true
+        var arrays:=item.mesh.surface_get_arrays(0)
+        var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+        var raw=arrays[Mesh.ARRAY_COLOR]
+        if part=="lip-seam":
+            if vertices.size()<148 or vertices.size()>350 or (raw!=null and raw.size()!=0):
+                return false
+            continue
+        var material:=item.mesh.surface_get_material(0) as StandardMaterial3D
+        var roughness:float=.68 if part=="lip-upper" else .61
+        if not material or absf(material.roughness-roughness)>.005 or material.metallic>.002:
+            return false
+        if raw==null or vertices.size()<592 or vertices.size()>1200 or raw.size()!=vertices.size():
+            return false
+        var colors:PackedColorArray=raw
+        var granularity:Dictionary={}
+        var lo:=Vector3.ONE
+        var hi:=Vector3.ZERO
+        for color in colors:
+            if not Vector4(color.r,color.g,color.b,color.a).is_finite() or absf(color.a-1.)>.005:
+                return false
+            var rgb:=Vector3(color.r,color.g,color.b)
+            # Authored GLB VEC4 colors are normalized linear reflectance.
+            # HDR/negative values are not a valid additional lip finish.
+            if minf(rgb.x,minf(rgb.y,rgb.z))<0. or maxf(rgb.x,maxf(rgb.y,rgb.z))>1.:
+                return false
+            lo=lo.min(rgb)
+            hi=hi.max(rgb)
+            granularity[color]=true
+        var span:=hi-lo
+        if granularity.size()<8 or span.x+span.y+span.z<.028:
+            return false
+        var paint:=material.duplicate() as StandardMaterial3D
+        if not paint:return false
+        paint.vertex_color_use_as_albedo=true
+        paints[item]=paint
+    if contours.is_empty():return true
+    if contours.size()!=3 or paints.size()!=2:return false
+    # Commit only after the two painted regions and the unpainted seam all
+    # passed. Never mutate the material also held by an imported source mesh.
+    for item:MeshInstance3D in paints:
+        item.set_surface_override_material(0,paints[item])
+    return true
+
 func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
     var skeleton: Skeleton3D = null
     var player: AnimationPlayer = null
@@ -236,6 +296,8 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
             return {}
         clips.append(clip)
     if not inspect_face_craft(node,row.get("face_craft","")=="ten-mimik-1"):
+        return {}
+    if not bind_lip_pigment(node,row.get("face_craft","")=="ten-mimik-1"):
         return {}
     if not inspect_iris(node,row.get("iris_detail",false)):
         return {}

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import LocalStoryPortraitDepthReview from "./LocalStoryPortraitDepthReview";
 import {
   comparePortraitSheetEditions, inspectPortraitSharedCalibration, inspectPortraitSheet, inspectPortraitSheetPng, SHEET_MANIFEST, SHEET_PAIR_MANIFEST,
   type CalibrationProof, type PortraitSheetEditionPair,
@@ -9,8 +10,9 @@ import {
   stepPortraitDetail, zoomPortraitDetail, type DetailDirection,
 } from "../spatial/storyPortraitDetail";
 import {
-  inspectPortraitSilhouettePng, inspectPortraitSilhouetteReport, PORTRAIT_SILHOUETTE_MANIFEST, SILHOUETTE_LEGEND,
-  type PortraitSilhouettePart, type PortraitSilhouetteReport,
+  inspectPortraitMaskBatch, inspectPortraitSilhouettePng, inspectPortraitSilhouetteReport,
+  PORTRAIT_MASK_SELECTION_LIMIT, PORTRAIT_SILHOUETTE_MANIFEST, SILHOUETTE_LEGEND,
+  type PortraitMaskBatch, type PortraitSilhouettePart, type PortraitSilhouetteRegion, type PortraitSilhouetteReport,
 } from "../spatial/storyPortraitSilhouette";
 import "./localStoryPortraitSheetReview.css";
 
@@ -161,8 +163,10 @@ function PortraitSheetEditionAngle({ pair }: { pair: PortraitSheetEditionPair })
         {pair.angles.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select>
     </label>
-    {calibration && <PortraitSilhouettePicker key={calibration.manifestSha256} pair={pair}
+    {calibration && <PortraitSilhouettePicker key={"silhouette:"+calibration.manifestSha256} pair={pair}
       calibration={calibration} angle={angle}/>}
+    {calibration && <LocalStoryPortraitDepthReview key={"depth:"+calibration.manifestSha256} pair={pair}
+      calibration={calibration} angle={angle} />}
     <p>İki tarafta seçili açı aynıdır. Dosya adları eşit olsa da her PNG yalnız kendi tesliminin iziyle denetlenir. Açı değişirse iki eski kare kaldırılır.</p>
     <PortraitEditionFrame key={frame.id} frame={frame} before={pair.before} after={pair.after} />
     <p>Karşılaştırma dosya eşleşmesini gösterir; portre kalitesini veya motorun çalıştığını onaylamaz.</p>
@@ -291,7 +295,8 @@ function PortraitSilhouettePicker({ pair, calibration, angle }: {
         onClick={()=>void review()}>Silüet raporu izini denetle</button>
       {busy&&<p role="status">Silüet raporu dosya izleri karşılaştırılıyor…</p>}
       {error&&<p role="alert">{error}</p>}
-      {opened&&region&&<section aria-label="Seçili açının silüet farkı" className="story-portrait-silhouette-measurement">
+      {opened && proof && region && <PortraitMaskBatchReview proof={proof} region={region}>
+      <>
         <h6>{region.artifact.label}</h6>
         <label>Silüet ölçüm bölgesi
           <select aria-label="Silüet ölçüm bölgesi" value={part} onChange={event=>{
@@ -315,11 +320,101 @@ function PortraitSilhouettePicker({ pair, calibration, angle }: {
             <dt>Sonra</dt><dd><code>{region.after.join(", ")}</code></dd></dl>
         </details>
         <p>Maske eklenirse dosya izi, renk sınıfları, piksel sayısı ve sınırlar denetlenir. AURA karakter ağını yeniden çizmez.</p>
-        <SheetPng key={angle+part} name="Silüet farkı" view={region.artifact}
-          verify={file=>inspectPortraitSilhouettePng(file,region)} />
-      </section>}
+      </>
+      </PortraitMaskBatchReview>}
     </details>
   </section>;
+}
+
+function PortraitMaskBatchReview({ proof, region, children }: {
+  proof: PortraitSilhouetteReport; region: PortraitSilhouetteRegion; children: React.ReactNode;
+}) {
+  const [results, setResults] = useState<PortraitMaskBatch | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const generation = useRef(0);
+
+  function clear() {
+    generation.current++;
+    setResults(null);
+    setBusy(false);
+    setError("");
+  }
+  useEffect(() => () => { generation.current++; }, []);
+
+  async function check(files: readonly File[]) {
+    clear();
+    if (!files.length) return;
+    const ticket = generation.current;
+    const active = () => ticket === generation.current;
+    setBusy(true);
+    try {
+      const match = await inspectPortraitMaskBatch(files, proof, active);
+      if (active()) setResults(match);
+    } catch (reason) {
+      if (active()) setError(reason instanceof Error ? reason.message : "Silüet maskeleri okunamadı.");
+    } finally { if (active()) setBusy(false); }
+  }
+
+  const selectedName = region.artifact.fileName;
+  const selected = results?.masks.get(selectedName);
+  const verified = [...(results?.masks.values() ?? [])].filter(value => value.kind === "verified").length;
+  return <>
+    <section className="story-portrait-mask-batch" aria-label="Silüet maskelerini birlikte denetle">
+      <h6>Açıları tek seçimle denetle</h6>
+      <p>En fazla {PORTRAIT_MASK_SELECTION_LIMIT} dosya seçebilirsin. Yalnız bu rapordaki 12 sabit PNG adı okunur. Aynı isimden birden çok dosya varsa hiçbiri kullanılmaz. Dosyalar bu panelden çıkmaz.</p>
+      <label className="aura-stage-field">Yerel silüet maskeleri
+        <input type="file" multiple accept=".png,image/png" aria-label="Yerel silüet maskeleri"
+          onChange={event => {
+            void check(Array.from(event.currentTarget.files ?? []));
+            event.currentTarget.value = "";
+          }} />
+      </label>
+      {(busy || results || error) && <button className="astral-pill" type="button" onClick={clear}>
+        Maske seçimini temizle
+      </button>}
+      {busy && <p role="status">Raporla eşleşen maskeler sırayla denetleniyor…</p>}
+      {error && <p role="alert">{error}</p>}
+      {results && <>
+        <p role="status">{verified}/12 maske doğrulandı. {results.skipped > 0 &&
+          `Listede olmayan ${results.skipped} dosya okunmadan atlandı.`}</p>
+        <details>
+          <summary>Açı ve bölgeye göre dosya durumu</summary>
+          <ul>
+            {proof.views.flatMap(({ bas, yuz }) => [bas, yuz]).map(({ artifact }) => {
+              const mask = results.masks.get(artifact.fileName);
+              const status = mask?.kind === "verified" ? "Doğrulandı" : mask?.kind === "duplicate" ?
+                "Birden çok kopya, okunmadı" : mask?.kind === "invalid" ? "Raporla eşleşmedi" : "Seçilmedi";
+              return <li key={artifact.fileName} aria-current={artifact.fileName === selectedName ? "true" : undefined}>
+                <span>{artifact.label}</span><strong>{status}</strong>
+              </li>;
+            })}
+          </ul>
+        </details>
+      </>}
+    </section>
+    <section aria-label="Seçili açının silüet farkı" className="story-portrait-silhouette-measurement">
+    {children}
+    {selected?.kind === "verified" ?
+      <VerifiedBatchMask key={selectedName} blob={selected.blob} label={region.artifact.label} /> :
+      !busy && <SheetPng key={selectedName} name="Silüet farkı" view={region.artifact}
+        verify={file => inspectPortraitSilhouettePng(file, region)} />}
+    </section>
+  </>;
+}
+
+function VerifiedBatchMask({ blob, label }: { blob: Blob; label: string }) {
+  const [url, setUrl] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [blob]);
+  return failed ? <p role="alert">Doğrulanmış PNG tarayıcıda tekrar açılamadı.</p> : url ? <figure className="story-portrait-batch-mask">
+    <img src={url} alt={label} width={320} height={320} onError={() => setFailed(true)} />
+    <figcaption>{label} · toplu seçimde doğrulandı</figcaption>
+  </figure> : null;
 }
 
 function PortraitEditionFrame({ frame, before, after }: {

@@ -40,6 +40,9 @@ _RETRY_FIRST = "Memnuniyetle yardımcı olurum."
 _RETRY_TAIL = "İkinci açıklamayı da birlikte gözden geçirebiliriz."
 _PARAGRAPH = "Önce kısa bir yanıt ver."
 _PARAGRAPH_TAIL = "Bu koşulda farklı çalışır."
+_UNCERTAINTY = "Bunu kesin biliyor musun?"
+_UNCERTAINTY_FIRST = "Bilmiyorum"
+_UNCERTAINTY_TAIL = "Bunu mevcut bağlamdan çıkaramam."
 _ATOMIC = "Adı neydi?"
 _SILENT_TURN = "Boş ilk sesi sına."
 _SILENT_TEXT = "İlk ses boş."
@@ -76,6 +79,9 @@ class Observation:
         self.paragraph_partial_sent = asyncio.Event()
         self.release_paragraph_boundary = asyncio.Event()
         self.release_paragraph_tail = asyncio.Event()
+        self.uncertainty_partial_sent = asyncio.Event()
+        self.release_uncertainty_boundary = asyncio.Event()
+        self.release_uncertainty_tail = asyncio.Event()
         self.atomic_record_offered = False
         self.atomic_body_sent = False
         self.atomic_has_terminal = False
@@ -112,6 +118,8 @@ class Observation:
             "retry_sent_terminal": self.retry_sent_terminal,
             "paragraph_partial_sent": self.paragraph_partial_sent.is_set(),
             "paragraph_tail_released": self.release_paragraph_tail.is_set(),
+            "uncertainty_partial_sent": self.uncertainty_partial_sent.is_set(),
+            "uncertainty_tail_released": self.release_uncertainty_tail.is_set(),
             "atomic_body_sent": self.atomic_body_sent,
             "atomic_has_terminal": self.atomic_has_terminal,
             "atomic_writer_released": self.release_atomic_writer.is_set(),
@@ -155,7 +163,7 @@ def daemon(evidence: Observation) -> FastAPI:
         request_body = await request.json()
         assert request_body["model"] == MODEL and request_body["think"] is False
         turn = request_body["messages"][-1]
-        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, *_CUT_TURNS)
+        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _UNCERTAINTY, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, *_CUT_TURNS)
         if turn["content"] == _RECOVERY_TURN:
             excluded = (_SILENT_TURN, _SILENT_TEXT, *_CUT_TURNS, _REMOTE_CUT_TEXT,
                         _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL,
@@ -206,6 +214,17 @@ def daemon(evidence: Observation) -> FastAPI:
                 # One already complete provider row, not two packets and
                 # not an incomplete unpunctuated streaming reply.
                 yield b'{"message":{"content":"Misket"},"done":true,"done_reason":"stop"}\n'
+            elif turn["content"] == _UNCERTAINTY:
+                # A closed strong run followed by one line ending and a
+                # partial CRLF is not yet a whole standalone paragraph.
+                for part in ("**Bil", "miyorum*", "*\r", "\n", "\r"):
+                    yield (json.dumps({"message":{"content":part}}) + "\n").encode()
+                evidence.uncertainty_partial_sent.set()
+                await asyncio.wait_for(evidence.release_uncertainty_boundary.wait(), 2)
+                yield b'{"message":{"content":"\\n"}}\n'
+                await asyncio.wait_for(evidence.release_uncertainty_tail.wait(), 3)
+                yield (json.dumps({"message":{"content":_UNCERTAINTY_TAIL},
+                                   "done":True,"done_reason":"stop"}) + "\n").encode()
             elif turn["content"] == _PARAGRAPH:
                 for part in ("Ha", "yır\r", "\n", "\r"):
                     yield (json.dumps({"message":{"content":part}}) + "\n").encode()
@@ -254,7 +273,8 @@ class SyntheticRecognition:
         self.armed.discard(session_id)
         return {"wake_detected": False, "listening": False,
                 "transcript": _FIRST if first < .2 else _NEXT if first < .4
-                else _DRIFT if first < .6 else _RETRY if first < .8 else _PARAGRAPH if first < .95
+                else _DRIFT if first < .6 else _RETRY if first < .8 else _PARAGRAPH if first < .91
+                else _UNCERTAINTY if first < .95
                 else _ATOMIC if first < .98 else _SILENT_TURN if first < .995 else _RECOVERY_TURN if first < 1.01
                 else _REMOTE_CUT_TURN if first < 1.04 else _DECODE_CUT_TURN if first < 1.08
                 else _REPLACE_TURN if first < 1.15 else _RETAIN_TURN}
@@ -408,6 +428,20 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
         assert principal == "local_owner"
         assert _RETRY_FIRST in evidence.synthesized and not evidence.release_explanation_audio.is_set()
         evidence.release_explanation_audio.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-uncertainty-boundary")
+    async def release_uncertainty_boundary(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        assert evidence.uncertainty_partial_sent.is_set() and _UNCERTAINTY_FIRST not in evidence.synthesized
+        evidence.release_uncertainty_boundary.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-uncertainty-tail")
+    async def release_uncertainty_tail(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        assert evidence.synthesized[-1] == _UNCERTAINTY_FIRST and not evidence.release_uncertainty_tail.is_set()
+        evidence.release_uncertainty_tail.set()
         return {"released": True}
 
     @app.post("/api/browser-test/release-bare-paragraph-boundary")

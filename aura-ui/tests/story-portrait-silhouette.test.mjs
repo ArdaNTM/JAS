@@ -99,3 +99,43 @@ test("stored mask recount uses four exact opaque palette classes and reconstruct
   for(const [x,y] of [[13,20],[14,20],[14,21],[0,0],[319,319]])paint(x,y,[19,26,35,255]);
   assert.throws(()=>masks.measurePortraitSilhouetteMask(pixels),/iki üretim de görünür/);
 });
+
+test("batch only reads allowed unique names, in report order, and isolates one invalid mask",async t=>{
+  const {masks,docForPair,pair,calibration}=await boot(t);
+  const bytes=emit(docForPair);
+  const report=await masks.inspectPortraitSilhouetteReport(asFile(fileName,bytes),sha(bytes),pair,calibration);
+  const select=name=>({name,size:400,arrayBuffer:()=>assert.fail("test verifier owns byte access")});
+  const calls=[];
+  const verified=new Blob(["verified"]);
+  const batch=await masks.inspectPortraitMaskBatch([
+    select("04-yuz.png"),select("01-yuz.png"),select("01-bas.png"),select("not-in-report.png"),
+    select("portre-inceleme.html"),select("01-yuz.png"),select("02-bas.png"),
+  ],report,()=>true,async (file,region)=>{
+    calls.push(file.name);
+    assert.equal(file.name,region.artifact.fileName);
+    if(file.name==="02-bas.png") throw Error("not available");
+    return verified;
+  });
+  assert.deepEqual(calls,["01-bas.png","02-bas.png","04-yuz.png"]);
+  assert.equal(batch.skipped,2);
+  assert.deepEqual([...batch.masks],[
+    ["01-bas.png",{kind:"verified",blob:verified}],["01-yuz.png",{kind:"duplicate"}],
+    ["02-bas.png",{kind:"invalid"}],["04-yuz.png",{kind:"verified",blob:verified}],
+  ]);
+});
+
+test("too many masks reject before reading, and a retired review stops before next file",async t=>{
+  const {masks,docForPair,pair,calibration}=await boot(t);
+  const bytes=emit(docForPair);
+  const report=await masks.inspectPortraitSilhouetteReport(asFile(fileName,bytes),sha(bytes),pair,calibration);
+  const untouched={name:"01-bas.png",size:400,arrayBuffer:()=>assert.fail("unselected masks must not be read")};
+  await assert.rejects(masks.inspectPortraitMaskBatch(Array(25).fill(untouched),report),/24 dosya/);
+  let active=true;
+  const calls=[];
+  await masks.inspectPortraitMaskBatch([untouched,{...untouched,name:"01-yuz.png"}],report,()=>active,async file=>{
+    calls.push(file.name);
+    active=false;
+    return new Blob();
+  });
+  assert.deepEqual(calls,["01-bas.png"]);
+});

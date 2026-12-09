@@ -58,6 +58,33 @@ def make_workspace(root,extended=True):
     return write_project_receipt(root)
 
 
+def triple():
+    metadata,provenance,reports=documents()
+    actor={"id":"saha-c","name":"saha-c","location":"iskele","sha256":"c"*64}
+    room={"id":"iskele","scene_id":"p0003-iskele","project_package":3,
+          "project_room_sha256":"a"*64,"sha256":"3"*64,"cast":["saha-c"]}
+    metadata["characters"].append(actor)
+    metadata["locations"].append(room)
+    provenance["mekan_dayanaklari"][0]["karakterler"].append(actor["id"])
+    provenance["mekan_dayanaklari"][0]["paketler"].append(3)
+    provenance["paketler"].append({"sira":3,"plan_sha256":"3"*64,"paket_sha256":"3"*64,
+                                   "karakterler":[actor["id"]],"sahneler":[room["scene_id"]]})
+    metadata["manifest_sha256"]=reports["manifest_sha256"]=sha(encode(provenance))
+    reports["characters"].append({"id":actor["id"],"source_sha256":actor["sha256"]})
+    reports["locations"].append({"id":room["id"],"scene_id":room["scene_id"],
+                                 "source_sha256":room["sha256"],"cast_count":1})
+    return metadata,provenance,reports
+
+
+def chain(digest):
+    value=plan(digest)
+    value["surum"]=2
+    value["baglantilar"].append({"kimlik":"sonraki-gecit",
+        "cikis":{"paket":2,"mekan":"iskele","ad":"Ara çıkış","x_cm":160,"derinlik_cm":189},
+        "varis":{"paket":3,"mekan":"iskele","ad":"Son varış","x_cm":-170,"derinlik_cm":193}})
+    return value
+
+
 class ConnectorPlanTest(unittest.TestCase):
     def test_explicit_same_room_name_different_exact_slices_and_v1_v2(self):
         for extended in (False,True):
@@ -108,6 +135,49 @@ class ConnectorPlanTest(unittest.TestCase):
         reports["locations"][1]["source_sha256"]="f"*64
         with self.assertRaisesRegex(ValueError,"gerçek Godot"):
             inspect_plan(encode(plan(digest)),digest,meta,origin,reports)
+
+    def test_chain_exact_same_named_rooms_are_distinguished_by_packet(self):
+        digest="a"*64
+        docs=triple()
+        value=chain(digest)
+        output=inspect_plan(encode(value),digest,*docs)
+        self.assertEqual(output["surum"],2)
+        self.assertEqual([x["kimlik"] for x in output["baglantilar"]],
+            ["iskele-gecidi","sonraki-gecit"])
+        self.assertEqual([x["varis"]["scene"] for x in output["baglantilar"]],
+            ["p0002-iskele","p0003-iskele"])
+        self.assertEqual(output["baglantilar"][1]["cikis"]["origin"],[1.6,.16,1.89])
+        self.assertNotIn("baglanti",output)
+
+    def test_chain_forbids_unapproved_jump_revisit_overlap_and_altered_engine_evidence(self):
+        digest="a"*64
+        docs=triple()
+        for change in (
+            lambda v:v["baglantilar"].reverse(),
+            lambda v:v["baglantilar"][1].update(kimlik=v["baglantilar"][0]["kimlik"]),
+            lambda v:v["baglantilar"][1]["cikis"].update(paket=1),
+            lambda v:v["baglantilar"][1]["cikis"].update(paket=3),
+            lambda v:v["baglantilar"][1]["varis"].update(paket=1),
+            lambda v:v["baglantilar"][1]["cikis"].update(x_cm=-160),
+            lambda v:v["baglantilar"][1]["cikis"].update(ad="HEDEF EŞİĞİ"),
+            lambda v:v["baglantilar"][1]["varis"].update(paket=4),
+            lambda v:v["baglantilar"].pop(),
+            lambda v:v["baglantilar"].extend(v["baglantilar"]*3),
+        ):
+            value=chain(digest)
+            change(value)
+            with self.assertRaises(ValueError):inspect_plan(encode(value),digest,*docs)
+        docs[2]["locations"][2]["source_sha256"]="f"*64
+        with self.assertRaisesRegex(ValueError,"gerçek Godot"):
+            inspect_plan(encode(chain(digest)),digest,*docs)
+
+    def test_chain_refuses_second_copy_of_explicit_source_player(self):
+        digest="a"*64
+        metadata,provenance,reports=triple()
+        metadata["locations"][2]["cast"]=["saha-a"]
+        provenance["paketler"][2]["karakterler"]=["saha-a"]
+        with self.assertRaisesRegex(ValueError,"varışta yinelenemez"):
+            inspect_plan(encode(chain(digest)),digest,metadata,provenance,reports)
 
     def test_vetted_allowlist_no_external_code_or_target_path(self):
         room="mekanlar/p0001-iskele.tscn"

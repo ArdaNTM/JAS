@@ -16,19 +16,21 @@ CURVES={
 }
 
 
-def fitted_lip_targets(item,points,unit,front,outline):
+def fitted_lip_targets(item,points,unit,front,outline,*,columns=25):
     part=item.get("aura_portrait_part")
     nx=len(points)//2
+    if columns not in (25,37) or nx%columns or len(points)!=2*nx:
+        raise ValueError("Ağız biçimi sütunları düzenlenebilir ağla uyuşmadı.")
     for code,(width,gap,pout) in CURVES.items():
         key=item.shape_key_add(name=POSES[code])
         for i,(x,y,z) in enumerate(points):
-            u=(i%25)/12-1.
+            u=2.*(i%columns)/(columns-1)-1.
             _,seam,bell=outline(u)
             x_new=x*width
             if part=="lip-seam":
                 # Real closed shell inside the gap; the lip edges cover the
                 # small overlap to avoid daylight around the patch.
-                z_new=seam+((-.68 if (i%nx)//25==0 else .34)*gap+z-seam)*bell
+                z_new=seam+((-.68 if (i%nx)//columns==0 else .34)*gap+z-seam)*bell
                 y_new=front(x_new,z_new)-(.00148+pout)*bell-.00036
                 if i>=nx:y_new+=.00060
             else:

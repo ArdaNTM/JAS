@@ -1,9 +1,10 @@
-"""One reviewed, original-workspace cross-package passage; no source writes."""
+"""Reviewed exact cross-package passages from one immutable original workspace."""
 from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
 import hmac
+from math import hypot
 from pathlib import Path
 import re
 import shutil
@@ -18,7 +19,10 @@ from story_quest_passage_plan import DEPTH, ID, X
 from story_quest_route_plan import option_key, text
 from story_staging_plan import need, object_keys
 
-PLAN_BYTES=4096
+PLAN_BYTES=8192
+V1_PLAN_BYTES=4096
+MAX_LINKS=6
+MINIMUM_STAGING_CM=60
 MAX_COPY_BYTES=95_000_000
 RUNNER=Path(__file__).with_name("story_project_connector_godot")
 KEYS={"surum","calisma_sha256","oyuncu","baglantilar"}
@@ -75,7 +79,8 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
     except (UnicodeError,RecursionError) as error:
         raise ValueError("Bağlantı planı desteklenen UTF-8 JSON biçiminde olmalı.") from error
     object_keys(job,KEYS,"Paketler arası bağlantı planı")
-    need(type(job["surum"]) is int and job["surum"]==1 and digest_equal(job["calisma_sha256"],delivery_sha),
+    version=job["surum"]
+    need(type(version) is int and version in (1,2) and digest_equal(job["calisma_sha256"],delivery_sha),
          "Bağlantı planı seçilen orijinal Godot teslim makbuzuna ait değil.")
     role=job["oyuncu"]
     object_keys(role,{"paket","kimlik","tasima"},"Taşınabilir oyuncu")
@@ -83,15 +88,12 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
     need(type(role["paket"]) is int and type(actor_id) is str and ACTOR.fullmatch(actor_id) and role["tasima"] is True,
          "Sahneler arasında aynı oyuncuyu taşımak için açık kimlik ve taşıma izni gerekli.")
     links=job["baglantilar"]
-    need(type(links) is list and len(links)==1,"Bu yerel inceleme bir yönlü paket geçidi kabul eder.")
-    edge=links[0]
-    object_keys(edge,{"kimlik","cikis","varis"},"Paket geçidi")
-    key=edge["kimlik"]
-    need(type(key) is str and ID.fullmatch(key),"Bağlantı kimliği en çok 24 küçük Latin harfi/rakam/tire olmalı.")
-    departure,arrival=endpoint(edge["cikis"]),endpoint(edge["varis"])
-    need(departure["paket"]!=arrival["paket"] and role["paket"]==departure["paket"] and
-         option_key(departure["ad"])!=option_key(arrival["ad"]),
-         "Çıkış ve varış farklı, açıkça adlandırılmış paket dilimlerinden seçilmeli.")
+    if version==1:
+        need(len(raw)<=V1_PLAN_BYTES and type(links) is list and len(links)==1,
+             "Sürüm 1 için bir yönlü paket geçidi ve 4 KiB sınırı gerekli.")
+    else:
+        need(type(links) is list and 2<=len(links)<=MAX_LINKS,
+             "Bir yerel inceleme zinciri açıkça bağlanan 2–6 yönlü geçit kabul eder.")
     need(digest_equal(reports.get("manifest_sha256"),metadata.get("manifest_sha256")),
          "Gerçek Godot aktarım raporu seçilen teslimin proje kaydıyla eşleşmiyor.")
     packages={row["sira"]:row for row in provenance["paketler"]}
@@ -100,8 +102,7 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
     actor_rows={row["id"]:row for row in metadata["characters"]}
     actor_engines={row["id"]:row for row in reports["characters"]}
     anchors={row["kimlik"]:row for row in provenance["mekan_dayanaklari"]}
-    checked=[]
-    for part in (departure,arrival):
+    def reviewed_endpoint(part):
         ordinal,original=part["paket"],part["mekan"]
         variant=f"p{ordinal:04d}-{original}"
         batch=packages.get(ordinal,{})
@@ -117,32 +118,70 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
              and report.get("cast_count")==len(cast)
              and digest_equal(room.get("sha256"),report.get("source_sha256")),
              "Mekân dilimi paket, kaynak dayanağı ve gerçek Godot içe aktarımıyla eşleşmiyor.")
-        checked.append({**part,"scene":variant,"cast":cast,"origin":[part["x_cm"]/100.,.16,part["derinlik_cm"]/100.]})
+        return {**part,"scene":variant,"cast":cast,"origin":[part["x_cm"]/100.,.16,part["derinlik_cm"]/100.]}
+
+    checked=[]
+    scenes=set()
+    ids=set()
+    names=set()
+    for edge in links:
+        object_keys(edge,{"kimlik","cikis","varis"},"Paket geçidi")
+        key=edge["kimlik"]
+        need(type(key) is str and ID.fullmatch(key) and key not in ids,
+             "Her bağlantı kimliği benzersiz ve en çok 24 küçük Latin harfi/rakam/tire olmalı.")
+        ids.add(key)
+        departure,arrival=(reviewed_endpoint(endpoint(edge[end])) for end in ("cikis","varis"))
+        out_name,in_name=(option_key(part["ad"]) for part in (departure,arrival))
+        need(departure["paket"]!=arrival["paket"] and out_name!=in_name and
+             not names.intersection({out_name,in_name}),
+             "Çıkış ve varış farklı, açıkça adlandırılmış paket dilimlerinden seçilmeli.")
+        names.update((out_name,in_name))
+        if not checked:
+            need(role["paket"]==departure["paket"],
+                 "Oynanabilir kişi ilk çıkışın onaylı paketinde olmalı.")
+            scenes.add(departure["scene"])
+        else:
+            previous=checked[-1]["varis"]
+            need(departure["scene"]==previous["scene"],
+                 "Sıradaki çıkış tam önceki varış diliminde olmalı; ada göre bağlantı kurulmaz.")
+            need(hypot(departure["x_cm"]-previous["x_cm"],departure["derinlik_cm"]-previous["derinlik_cm"])>=MINIMUM_STAGING_CM,
+                 "Ara mekândaki varış ve sonraki çıkış en az 60 cm ayrı olmalı.")
+        need(arrival["scene"] not in scenes,"Aynı mekân dilimine geri dönen geçit kabul edilmez.")
+        scenes.add(arrival["scene"])
+        checked.append({"kimlik":key,"cikis":departure,"varis":arrival})
+
+    departure=checked[0]["cikis"]
     actor=actor_rows.get(actor_id,{})
-    need(actor_id in checked[0]["cast"] and actor_id not in checked[1]["cast"]
+    need(actor_id in departure["cast"] and all(actor_id not in row["varis"]["cast"] for row in checked)
          and actor.get("location")==departure["mekan"]
          and digest_equal(actor.get("sha256"),actor_engines.get(actor_id,{}).get("source_sha256")),
          "Seçilen oyuncu çıkış diliminin doğrulanmış kişisi olmalı; varışta yinelenemez.")
-    return {"surum":1,"profil":"ayri-paket-gecidi-1","calisma_sha256":delivery_sha,
-            "oyuncu":{"paket":role["paket"],"kimlik":actor_id,"tasima":True,"ad":text(actor["name"],80,"Oyuncu adı")},
-            "baglanti":{"kimlik":key,"cikis":checked[0],"varis":checked[1]}}
+    data={"surum":version,"profil":f"ayri-paket-gecidi-{version}","calisma_sha256":delivery_sha,
+          "oyuncu":{"paket":role["paket"],"kimlik":actor_id,"tasima":True,"ad":text(actor["name"],80,"Oyuncu adı")}}
+    data["baglanti" if version==1 else "baglantilar"]=checked[0] if version==1 else checked
+    return data
+
+
+def connection_edges(data:dict)->list[dict]:
+    return [data["baglanti"]] if data["surum"]==1 else data["baglantilar"]
 
 
 def prepare(root:Path,delivery_sha:str,raw:bytes,onay:str|None=None)->Connection:
     plan_sha=sha(raw)
     if onay is not None:
         need(digest_equal(plan_sha,onay),"Bağlantı planı onay izi dosyayla eşleşmiyor.")
-    need(1<=len(raw)<=PLAN_BYTES,"Bağlantı planı 4 KiB sınırını aşıyor.")
+    need(1<=len(raw)<=PLAN_BYTES,"Bağlantı planı 8 KiB sınırını aşıyor.")
     proof=verify_project_receipt(root,delivery_sha)
     files=proof["dosyalar"]
     metadata,provenance,reports=(decode(approved_file(root,files,part))
         for part in ("aura-story.json",PROVENANCE_NAME,"godot-aktarim.json"))
     data=inspect_plan(raw,delivery_sha,metadata,provenance,reports)
     names=set()
-    for role in ("cikis","varis"):
-        part=data["baglanti"][role]
-        names.add(f"mekanlar/{part['scene']}.tscn")
-        names.update(f"karakterler/{actor}.tscn" for actor in part["cast"])
+    for edge in connection_edges(data):
+        for role in ("cikis","varis"):
+            part=edge[role]
+            names.add(f"mekanlar/{part['scene']}.tscn")
+            names.update(f"karakterler/{actor}.tscn" for actor in part["cast"])
     need(all(name in files for name in names) and sum(files[name]["bayt"] for name in names)<=MAX_COPY_BYTES,
          "Seçilen geçidin bağımsız varlıkları eksik veya yerel 95 MB bütçesini aşıyor.")
     return Connection(raw,plan_sha,delivery_sha,files,tuple(sorted(names)),data)
@@ -200,7 +239,8 @@ def export(root:Path,selection:Connection,target:Path,engine:str)->Path:
         (project/"mekanlar").mkdir();(project/"karakterler").mkdir()
         local_cast={f"mekanlar/{endpoint['scene']}.tscn":
                     {f"karakterler/{actor}.tscn" for actor in endpoint["cast"]}
-                    for endpoint in selection.data["baglanti"].values() if type(endpoint) is dict}
+                    for edge in connection_edges(selection.data)
+                    for endpoint in (edge["cikis"],edge["varis"])}
         for key in selection.files:
             raw=approved_file(root,selection.trusted,key)
             vetted_scene(raw,key,local_cast.get(key,set()))
@@ -217,7 +257,7 @@ def export(root:Path,selection:Connection,target:Path,engine:str)->Path:
 
 
 def main():
-    parser=argparse.ArgumentParser(description="Onaylı iki paket dilimi arasındaki tek yerel geçidi incele.")
+    parser=argparse.ArgumentParser(description="Onaylı bağımsız paket dilimleri arasındaki yerel geçitleri incele.")
     sub=parser.add_subparsers(dest="action",required=True)
     for action in ("goster","uret"):
         mode=sub.add_parser(action)

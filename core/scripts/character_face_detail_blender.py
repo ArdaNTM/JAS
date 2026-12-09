@@ -409,4 +409,8 @@ class Details:
                 create(self,side,sign,.058*breadth,ear_scale)
             else:
                 self.ears(side,sign,.058*breadth,ear_scale)
-        self.lips()
+        if ear_craft:
+            from character_lip_craft import create
+            create(self)
+        else:
+            self.lips()

@@ -124,22 +124,29 @@ test("committed acoustic reply can synthesize one safe initial sentence without 
   assert.ok(prepared.every(part => part.length <= 420));
 });
 
-test("only exact unpunctuated acoustic yes/no paragraphs unblock their independently meaningful first clip", async () => {
+test("only fully closed, exact standalone Turkish voice paragraphs unblock the independently meaningful first clip", async () => {
   const { firstStreamSpeech } = await import("../src/voice/replySpeechSelection.mjs");
-  for (const word of ["Evet", "EVET", "Hayır", "HAYIR"]) {
+  for (const word of ["Evet", "EVET", "Hayır", "HAYIR", "Bilmiyorum", "BİLMİYORUM", "Emin değilim", "Hazırım", "Anladım"]) {
     for (const boundary of ["\n\n", "\r\n\r\n", "\n \t\r\n"]) {
-      const first = word + boundary;
-      const full = first + "Bu sonradan gelen açıklama.";
-      const projected = firstStreamSpeech(full, true, true);
-      assert.deepEqual(projected, { text: word, consumed: first.length });
-      assert.equal(full.slice(projected.consumed), "Bu sonradan gelen açıklama.");
-      assert.equal(firstStreamSpeech(first, true), null, "standard provider unchanged");
-      assert.equal(firstStreamSpeech(first, false, true), null, "later acoustic clauses do not use this proof");
+      for (const wrapper of ["", "**"]) {
+        const first = wrapper + word + wrapper + boundary;
+        const full = first + "Bu sonradan gelen açıklama.";
+        const projected = firstStreamSpeech(full, true, true);
+        assert.deepEqual(projected, { text: word, consumed: first.length });
+        assert.equal(full.slice(projected.consumed), "Bu sonradan gelen açıklama.");
+        assert.equal(firstStreamSpeech(first, true), null, "standard provider unchanged");
+        assert.equal(firstStreamSpeech(first, false, true), null, "later acoustic clauses do not use this proof");
+      }
     }
   }
   for (const raw of ["Hayır", "Hayır\n", "Hayır\r", "Hayır\r\n\r", "Hayır\nçünkü", "Hayır ama\n\n",
     "Evet mi\n\n", "Hazır\n\n", "    Hayır\n\n", "\tEvet\n\n", "- Hayır\n\n", "\"Hayır\"\n\n", "HA\nYIR\n\n",
-    "Evet…\n\n", "evet://örnek\n\n", "Hayır\u200B\n\n"]) {
+    "Evet…\n\n", "evet://örnek\n\n", "Hayır\u200B\n\n",
+    "Bilmiyorum\r\n\r", "**Bilmiyorum**\n", "**Bilmiyorum*\n\n", "**Bilmiyorum\n\n",
+    "Bilmiyorum**\n\n", "*Bilmiyorum*\n\n", "***Bilmiyorum***\n\n", "Bilmiyorum\n ama",
+    "Emin\ndeğilim\n\n", "Emin değilim ki\n\n", "Emin  değilim\n\n", "Kesinlikle\n\n",
+    "Belki\n\n", "Bilmiyorum mu\n\n", "Bilmiyorum saniye\n\n", "    **Bilmiyorum**\n\n",
+    "\t**Hayır**\n\n", "# Bilmiyorum\n\n", "> Bilmiyorum\n\n", "`Bilmiyorum`\n\n"]) {
     assert.equal(firstStreamSpeech(raw, true, true), null, raw);
   }
   assert.equal(firstStreamSpeech("  \n\n  HAYIR\n\n", true, true)?.text, "HAYIR");
