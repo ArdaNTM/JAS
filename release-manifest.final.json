@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T09:21:44.082523+00:00",
-  "git_commit": "c39dae55ca78a624c2e4f392b4826c1a482d05e1",
+  "generated_at": "2026-12-09T09:48:58.696813+00:00",
+  "git_commit": "3ff8662fddc9a4c6b7dcc35b68aca7dcab6a330f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1cf5a2dff5bfb4eab1aeac4922770ead1c1aee5e62cf039ce0be69d78a67d90d",
+  "release_digest": "sha256:e6b096485919ac80650932bd2eee7445b51cf732a4a7c64bb99f1fd29ed6f063",
   "file_count": 1086,
   "files": [
     {
@@ -2006,7 +2006,7 @@
     },
     {
       "path": "core/scripts/character_face_detail_blender.py",
-      "sha256": "ea184ebf36cd2730333072992249c4bedaddb585ae64dffaa5fa677ba1aee115"
+      "sha256": "b91c59b01f7ccaf28135a5409153a9ad93763ef5a0f05c986738728f37dd35bf"
     },
     {
       "path": "core/scripts/character_footwear_blender.py",
@@ -2178,7 +2178,7 @@
     },
     {
       "path": "core/scripts/story_character_lids.py",
-      "sha256": "8fe4a1fb7527b4ab0ceda927da5f64db3ae8c953525b9743d25b9de87d0ca71a"
+      "sha256": "eda8b9581c0208619bc9b9d995a1419c32081e95e2f32af116d1f64f972eca00"
     },
     {
       "path": "core/scripts/story_costume_plan.py",
@@ -2222,7 +2222,7 @@
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
-      "sha256": "9db8698985006f4e33f9e121e4076e028a3cdbd67b5c055633e653d64d2210bc"
+      "sha256": "d8f7303cf5e8c912d3f1cffd8d627fec3485656635c92a0b9fd61b11f285dc52"
     },
     {
       "path": "core/scripts/story_godot/portrait_studio_controls.gd",

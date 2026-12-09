@@ -259,6 +259,10 @@ class Details:
             lens=max(0.,1-u*u)**.74
             y=lerp(self.front(x,z)-.0006,depth,lens)+.0013*abs(2*v-1)**2*lens
             return x,y,z+lerp(-bottom,top,v)*max(lens,.028)
+        seal=None
+        if lid_craft and self.lid_expression:
+            from character_blink_craft import Blink, PROFILE as BLINK_PROFILE, TAG as BLINK_TAG
+            seal=Blink(center,width,sign,tilt,z0)
         def blink(p):
             x,y,z=p
             u=max(-1.,min(1.,sign*(x-center)/width))
@@ -297,6 +301,8 @@ class Details:
                 roll=OrbitalRoll.from_traits(upper,self.traits,sign)
                 rows=authored_rows(roll,aperture,self.front)
             def fold(p):
+                if seal is not None:
+                    return seal.lid(p,aperture,upper)
                 x,y,z=p
                 u=max(-1.,min(1.,sign*(x-center)/width))
                 lens=max(0.,1-u*u)**.74
@@ -308,14 +314,19 @@ class Details:
             lid=self.mesh(("Üst" if upper else "Alt")+" göz kapağı."+side,shell,
                           self.lid,"lid",side,("Göz kapama",fold))
             expression(lid,shell,"upper" if upper else "lower")
+            if seal is not None:
+                lid[BLINK_TAG]=BLINK_PROFILE
             if lid_craft:
                 paint(lid,roll,tuple(self.skin.diffuse_color),self.lid)
             if upper:
                 fine=[[(x,y-.00075,z+delta) for x,y,z in (aperture(u,1.) for u in us[2:-2])]
                       for delta in (.00005,.00056)]
                 lash_shell=grid_shell(fine,.00052)
-                lashes=self.mesh("Üst kirpik çizgisi."+side,lash_shell,self.lash,"lash",side,("Göz kapama",blink))
+                lash_blink=blink if seal is None else lambda point:seal.lashes(point,aperture)
+                lashes=self.mesh("Üst kirpik çizgisi."+side,lash_shell,self.lash,"lash",side,("Göz kapama",lash_blink))
                 expression(lashes,lash_shell,"lash")
+                if seal is not None:
+                    lashes[BLINK_TAG]=BLINK_PROFILE
         x,y,z=aperture(.06*self.traits[4],.49)
         r=.00435*(1.+.10*self.traits[2])
         for kind,name,relative,surface,dy in (("iris-edge","İris çevresi",1.,self.edge,-.00126),
