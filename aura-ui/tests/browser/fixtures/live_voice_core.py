@@ -17,6 +17,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import StreamingResponse
 import uvicorn
 
+from aura_core.application import api as application_api
 from aura_core.application.api import create_api
 from aura_core.application.event_bridge import EventBusLiveBridge
 from aura_core.application.full_duplex_session import EventBusAudioPlayer, FullDuplexSessionManager
@@ -53,6 +54,8 @@ _REPLACE_FIRST = "Önce bunu söyleyeceğim."
 _REPLACE_TAIL = "Bu ikinci cümleyi söylemeyeceğim."
 _RETAIN_TURN = "Onaylanan ilk sesi tamamla."
 _RETAIN_TEXT = "İlk ses onaylandı."
+_STALLED_CLIENT_TURN = "Yalıtılmış bekleyen istemci."
+_STALLED_CLIENT_TEXT = "Teras"
 _CUT_TURNS = {_REMOTE_CUT_TURN: ("synthesis", _REMOTE_CUT_TEXT),
               _DECODE_CUT_TURN: ("decode", _DECODE_CUT_TEXT)}
 
@@ -77,6 +80,9 @@ class Observation:
         self.atomic_body_sent = False
         self.atomic_has_terminal = False
         self.release_atomic_writer = asyncio.Event()
+        self.stalled_client_write = asyncio.Event()
+        self.stalled_client_release = asyncio.Event()
+        self.stalled_client_provider_closed = asyncio.Event()
         self.silent_clip_generated = False
         self.silent_ack_waiting = False
         self.silent_provider_closed = asyncio.Event()
@@ -109,6 +115,9 @@ class Observation:
             "atomic_body_sent": self.atomic_body_sent,
             "atomic_has_terminal": self.atomic_has_terminal,
             "atomic_writer_released": self.release_atomic_writer.is_set(),
+            "stalled_client_write": self.stalled_client_write.is_set(),
+            "stalled_client_release": self.stalled_client_release.is_set(),
+            "stalled_client_provider_closed": self.stalled_client_provider_closed.is_set(),
             "silent_ack_waiting": self.silent_ack_waiting,
             "silent_provider_closed": self.silent_provider_closed.is_set(),
             "silent_ack_released": self.release_silent_ack.is_set(),
@@ -146,10 +155,11 @@ def daemon(evidence: Observation) -> FastAPI:
         request_body = await request.json()
         assert request_body["model"] == MODEL and request_body["think"] is False
         turn = request_body["messages"][-1]
-        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, *_CUT_TURNS)
+        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, *_CUT_TURNS)
         if turn["content"] == _RECOVERY_TURN:
             excluded = (_SILENT_TURN, _SILENT_TEXT, *_CUT_TURNS, _REMOTE_CUT_TEXT,
-                        _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL)
+                        _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL,
+                        _STALLED_CLIENT_TURN, _STALLED_CLIENT_TEXT)
             evidence.recovery_context_valid = all(
                 marker not in prior["content"]
                 for prior in request_body["messages"][:-1]
@@ -185,6 +195,12 @@ def daemon(evidence: Observation) -> FastAPI:
                 yield (json.dumps({"message":{"content":_RETAIN_TEXT},"done":True,"done_reason":"stop"}) + "\n").encode()
             elif turn["content"] == _RECOVERY_TURN:
                 yield (json.dumps({"message":{"content":_RECOVERY_TEXT},"done":True,"done_reason":"stop"}) + "\n").encode()
+            elif turn["content"] == _STALLED_CLIENT_TURN:
+                try:
+                    yield (json.dumps({"message":{"content":_STALLED_CLIENT_TEXT},"done":True,"done_reason":"stop"}) + "\n").encode()
+                    await asyncio.Event().wait()  # Final Ollama row, stalled HTTP transport.
+                finally:
+                    evidence.stalled_client_provider_closed.set()
             elif turn["content"] == _ATOMIC:
                 evidence.atomic_record_offered = True
                 # One already complete provider row, not two packets and
@@ -303,6 +319,22 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
                      backend_config=BackendConfig(endpoint=provider))
     app.include_router(event_router)
     app.include_router(speech_router)
+
+    class HeldTerminalWriter(application_api._RetiringVoiceResponse):
+        async def stream_response(self, send):
+            async def hold(message):
+                if (message["type"] == "http.response.body" and b'"delta": "Teras"' in message.get("body", b"")
+                    and b'"voice_terminal": 1' in message["body"]):
+                    evidence.stalled_client_write.set()
+                    await asyncio.wait_for(evidence.stalled_client_release.wait(), 6)
+                await send(message)
+            await super().stream_response(hold)
+
+    # Inject exactly at the production writer, before any web middleware can
+    # consume the terminal into its own buffer. Native Core, auth and socket
+    # cleanup below are unchanged. Only the dummy concurrent client is held.
+    application_api._RetiringVoiceResponse = HeldTerminalWriter
+
     # Control this one ASGI boundary after delivery: with the first output
     # row already sent, the endpoint cannot iterate its generator for a
     # second write until the test observes the browser's first clip.
@@ -412,6 +444,12 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
         cut = evidence.cut[stage]
         assert cut.ack_waiting and evidence.recovery_context_valid
         cut.release_ack.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-stalled-terminal")
+    async def release_stalled_terminal(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner" and evidence.stalled_client_write.is_set()
+        evidence.stalled_client_release.set()
         return {"released": True}
 
     return app

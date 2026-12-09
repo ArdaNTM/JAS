@@ -72,3 +72,69 @@ static func beacon(radius: float, color: Color, sphere: bool) -> MeshInstance3D:
         item.mesh=ring
     item.material_override=material
     return item
+
+# Save data is distinct from approval. It only resumes a game already
+# constructed from independently verified route and scene receipts.
+const SAVE_PREFIX="aura-gorev-kaydi-v1:"
+const SAVE_MAX=96
+
+static func digest(value: Variant) -> bool:
+    if not value is String or value.length()!=64:return false
+    for ch in value:
+        if ch not in "0123456789abcdef":return false
+    return true
+
+static func save_scope(manifest: Variant, route: Variant) -> String:
+    if not digest(manifest) or not digest(route):return ""
+    return (manifest+":"+route).sha256_text()
+
+static func save_path(scope: String) -> String:
+    return "user://gorev-"+scope+".save" if digest(scope) else ""
+
+static func save_exists(scope: String) -> bool:
+    var path:=save_path(scope)
+    var directory:=DirAccess.open("user://")
+    return (directory!=null and not path.is_empty() and not directory.is_link(path.get_file())
+        and FileAccess.file_exists(path))
+
+static func encode_save(scope: String,index: int) -> String:
+    return SAVE_PREFIX+scope+":"+str(index)+"\n"
+
+static func decode_save(raw: PackedByteArray,scope: String,count: int) -> int:
+    if not digest(scope) or raw.is_empty() or raw.size()>SAVE_MAX:return -1
+    # Exact canonical byte sequence. No JSON numbers/duplicates, type
+    # coercions, input paths, strings to execute, or partial records.
+    for index in range(1,count):
+        if raw==encode_save(scope,index).to_utf8_buffer():return index
+    return -1
+
+static func read_save(scope: String,count: int) -> int:
+    if not save_exists(scope):return -1
+    var file:=FileAccess.open(save_path(scope),FileAccess.READ)
+    if file==null or file.get_length()>SAVE_MAX:return -1
+    return decode_save(file.get_buffer(SAVE_MAX+1),scope,count)
+
+static func write_save(scope: String,index: int) -> bool:
+    var path:=save_path(scope)
+    var directory:=DirAccess.open("user://")
+    if directory==null or path.is_empty() or index<1:return false
+    var leaf:=path.get_file()
+    if directory.is_link(leaf) or directory.dir_exists(leaf):return false
+    # Avoid a user-controlled temporary filename or following stale links.
+    var partial:=leaf+"."+Crypto.new().generate_random_bytes(8).hex_encode()+".part"
+    if directory.file_exists(partial) or directory.dir_exists(partial) or directory.is_link(partial):return false
+    var file:=FileAccess.open("user://"+partial,FileAccess.WRITE)
+    if file==null:return false
+    file.store_string(encode_save(scope,index))
+    file.flush()
+    var ok:=file.get_error()==OK
+    file.close()
+    if ok and not directory.is_link(leaf) and directory.rename(partial,leaf)==OK:return true
+    directory.remove(partial)
+    return false
+
+static func delete_save(scope: String) -> bool:
+    if not save_exists(scope):return false
+    var directory:=DirAccess.open("user://")
+    var leaf:=save_path(scope).get_file()
+    return directory!=null and not directory.is_link(leaf) and directory.remove(leaf)==OK

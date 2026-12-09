@@ -36,11 +36,113 @@ if (calibration) {
   assert.equal(value.once.makbuz_sha256,editions.before.digest);
   assert.equal(value.sonra.makbuz_sha256,editions.after.digest);
 }
+const silhouettePath=process.env.AURA_PORTRAIT_SILHOUETTE_FIXTURE;
+const silhouetteName="aura-portre-siluet.json";
+const silhouette=silhouettePath?await readFile(join(silhouettePath,silhouetteName)):null;
+if (silhouette) {
+  assert.ok(calibration);
+  const report=JSON.parse(silhouette);
+  assert.equal(report.cift_sha256,sha(calibration));
+  assert.equal(report.once_glb_sha256,editions.before.meta.kaynak.glb_sha256);
+  assert.equal(report.sonra_glb_sha256,editions.after.meta.kaynak.glb_sha256);
+}
+
 
 const file=(name,buffer)=>({name,buffer,mimeType:name.endsWith(".png")?"image/png":"application/json"});
-const dimensions=()=>Array.from(document.querySelectorAll(".story-portrait-sheet img"))
+const dimensions=()=>Array.from(document.querySelectorAll(".story-portrait-sheet-compare img"))
   .filter(node=>node.complete&&node.naturalWidth===320&&node.naturalHeight===320).length===2;
 const scopes=[{width:1280,forcedColors:"none"},{width:390,forcedColors:"active"}];
+
+async function verifiedMagnification(page,stage,comparison,width) {
+  const scale=comparison.getByRole("combobox",{name:"İki kareyi birlikte yakınlaştır",exact:true});
+  const slider=comparison.getByRole("slider",{name:"Önce karesinin görünen yüzdesi",exact:true});
+  const pan=comparison.getByRole("button",{name:"Yakınlaştırılan alanı kare üzerinde taşı",exact:true});
+  const focusText=comparison.locator("[data-portrait-wipe-position]");
+  const mini=comparison.locator("[data-portrait-wipe-minimap]");
+  const capture=async()=>Buffer.from(await stage.screenshot({scale:"css"})).toString("base64");
+  assert.deepEqual(await scale.locator("option").evaluateAll(items=>items.map(item=>item.value)),["whole","near","detail","close"]);
+  assert.equal(await pan.count(),0);
+  await slider.press("End");
+  const original=await capture();
+  await scale.selectOption("detail");
+  await focusText.getByText("Merkez: soldan %50, üstten %50. Kaynak karenin yaklaşık %50 genişliği görünür.",{exact:true}).waitFor();
+  const geometry=await stage.evaluate(node=>{
+    const ref=node.getBoundingClientRect();
+    const images=Array.from(node.querySelectorAll("img"),img=>{
+      const rect=img.getBoundingClientRect();
+      return {style:img.getAttribute("style"),width:rect.width,height:rect.height,x:rect.left-ref.left,y:rect.top-ref.top};
+    });
+    const pane=node.querySelector("[data-portrait-wipe-reveal]").getBoundingClientRect();
+    return {images,pane:{width:pane.width,height:pane.height}};
+  });
+  assert.deepEqual(geometry.images[0],geometry.images[1]);
+  assert.ok(Math.abs(geometry.images[0].width/geometry.pane.width-2)<.01);
+  assert.ok(Math.abs(geometry.images[0].height/geometry.pane.height-2)<.01);
+  const zoomed=await capture();
+  const sampled=await stage.evaluate(async (_,frames)=>{
+    const decode=async encoded=>{
+      const bytes=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));
+      return createImageBitmap(new Blob([bytes],{type:"image/png"}));
+    };
+    const [whole,zoom]=await Promise.all(frames.map(decode));
+    const canvas=new OffscreenCanvas(zoom.width,zoom.height);
+    const context=canvas.getContext("2d");
+    context.drawImage(zoom,0,0);
+    const {width,height,data}=context.getImageData(0,0,canvas.width,canvas.height);
+    context.clearRect(0,0,width,height);
+    context.drawImage(whole,whole.width/4,whole.height/4,whole.width/2,whole.height/2,0,0,width,height);
+    const expected=context.getImageData(0,0,width,height).data;
+    context.clearRect(0,0,width,height);
+    context.drawImage(whole,0,0);
+    const unchanged=context.getImageData(0,0,width,height).data;
+    const differences={zoom:0,unchanged:0,count:0};
+    for(let y=Math.round(height*.19);y<height*.81;y+=3){
+      for(let x=Math.round(width*.17);x<width*.83;x+=3){
+        const index=4*(y*width+x);
+        differences.count++;
+        for(let c=0;c<3;c++){
+          differences.zoom+=Math.abs(data[index+c]-expected[index+c]);
+          differences.unchanged+=Math.abs(data[index+c]-unchanged[index+c]);
+        }
+      }
+    }
+    whole.close();
+    zoom.close();
+    return differences;
+  },[original,zoomed]);
+  assert.ok(sampled.count>3000,JSON.stringify(sampled));
+  assert.ok(sampled.zoom<sampled.unchanged/4,JSON.stringify(sampled));
+  await pan.press("ArrowRight");
+  await pan.press("ArrowUp");
+  await focusText.getByText("Merkez: soldan %55, üstten %45. Kaynak karenin yaklaşık %50 genişliği görünür.",{exact:true}).waitFor();
+  assert.equal(await mini.getAttribute("x"),"30");
+  assert.equal(await mini.getAttribute("y"),"20");
+  if(width===390) {
+    await pan.scrollIntoViewIfNeeded();
+    const bounds=await pan.boundingBox();
+    assert.ok(bounds.width>250 && bounds.height>250);
+    await page.touchscreen.tap(bounds.x+bounds.width*.75,bounds.y+bounds.height*.3);
+  } else {
+    const bounds=await pan.boundingBox();
+    await pan.click({position:{x:bounds.width*.75,y:bounds.height*.3}});
+  }
+  const position=await focusText.textContent();
+  assert.match(position,/soldan %67,[0-9], üstten %35(?:,[0-3])?/);
+  await pan.press("Home");
+  await focusText.getByText("Merkez: soldan %50, üstten %50. Kaynak karenin yaklaşık %50 genişliği görünür.",{exact:true}).waitFor();
+  for(let i=0;i<8;i++)await pan.press("ArrowRight");
+  await focusText.getByText("Merkez: soldan %75, üstten %50. Kaynak karenin yaklaşık %50 genişliği görünür.",{exact:true}).waitFor();
+  await scale.selectOption("near");
+  await focusText.getByText("Merkez: soldan %66,7, üstten %50. Kaynak karenin yaklaşık %67 genişliği görünür.",{exact:true}).waitFor();
+  await scale.selectOption("close");
+  await comparison.getByRole("button",{name:"Ortala",exact:true}).click();
+  await focusText.getByText("Merkez: soldan %50, üstten %50. Kaynak karenin yaklaşık %33 genişliği görünür.",{exact:true}).waitFor();
+  await scale.selectOption("whole");
+  assert.equal(await pan.count(),0);
+  assert.equal(await focusText.count(),0);
+  console.log("PASS actual synchronized 2D portrait magnification",width,JSON.stringify(sampled));
+}
+
 
 async function paintedSplit(stage, comparison) {
   const slider=comparison.getByRole("slider",{name:"Önce karesinin görünen yüzdesi",exact:true});
@@ -100,7 +202,7 @@ async function paintedSplit(stage, comparison) {
 
 try {
   for(const {width,forcedColors} of scopes){
-    const page=await browser.newPage({viewport:{width,height:900},forcedColors});
+    const page=await browser.newPage({viewport:{width,height:900},forcedColors,hasTouch:width===390});
     const errors=[],external=[],posts=[];
     page.setDefaultTimeout(7500);
     page.on("pageerror",error=>errors.push(error.message));
@@ -162,6 +264,13 @@ try {
       const rigSha=rig.getByLabel("Ortak kadraj için kayıtlı iz",{exact:true});
       const rigVerify=rig.getByRole("button",{name:"Ortak kadraj izini denetle",exact:true});
       const rigWarning=rig.getByText("Aynı isimli açılar farklı kırpılmış olabilir. Makbuz yoksa ortak kadraj doğrulanmış sayılmaz.",{exact:true});
+      const shape=compare.getByRole("region",{name:"Ortak kadrajda silüet farkı",exact:true});
+      const shapeProof=shape.getByRole("status").getByText("Silüet raporu ortak kadraj ve iki üretimle eşleşiyor.",{exact:true});
+      const shapeIn=shape.getByLabel("Yerel silüet raporu",{exact:true});
+      const shapeSha=shape.getByLabel("Silüet raporu için kayıtlı iz",{exact:true});
+      const shapeVerify=shape.getByRole("button",{name:"Silüet raporu izini denetle",exact:true});
+      const shapeMeasure=shape.getByRole("region",{name:"Seçili açının silüet farkı",exact:true});
+      const shapePng=shapeMeasure.getByLabel("Silüet farkı PNG dosyası",{exact:true});
       const png=label=>compare.getByLabel(label+" PNG dosyası",{exact:true});
       const img=(label,angle)=>compare.getByRole("img",{name:label+" · "+angle,exact:true});
       const record=async(label,edition,digest=editions[edition].digest)=>{
@@ -182,6 +291,7 @@ try {
       await shared.waitFor();
       await rigWarning.waitFor();
       assert.equal(await rigAccepted.count(),0);
+      assert.equal(await shape.count(),0);
       assert.equal(await shared.inputValue(),"on");
       assert.equal(await shared.locator("option").count(),6);
       const openWipe=compare.getByRole("button",{name:"İki kareyi tek çerçevede karşılaştır",exact:true});
@@ -209,6 +319,9 @@ try {
         [frontUrls[1],frontUrls[0]]);
       assert.equal(await page.evaluate(()=>window.__beforeAfter.made.length),imageCount);
       await paintedSplit(cleanFrame,wipe);
+      await verifiedMagnification(page,cleanFrame,wipe,width);
+      await wipe.getByRole("button",{name:"Yarı yarıya",exact:true}).click();
+      assert.equal(await page.evaluate(()=>window.__beforeAfter.made.length),imageCount);
       assert.equal(await cleanFrame.locator(".story-portrait-wipe-divider").evaluate(node=>parseFloat(getComputedStyle(node).borderInlineStartWidth)>=3),true);
       await closeWipe.click();
       assert.equal(await wipe.count(),0);
@@ -235,6 +348,93 @@ try {
         assert.equal(await compare.getByRole("img").count(),2);
         await inspect(calibration);
         await rigAccepted.waitFor();
+        if (silhouette) {
+          const stageMask=async(widthKind="bas",fileName="01-"+widthKind+".png")=>{
+            const bytes=await readFile(join(silhouettePath,fileName));
+            await shapePng.setInputFiles(file(fileName,bytes));
+          };
+          const audit=async(raw,digest=sha(raw))=>{
+            await shapeIn.setInputFiles(file(silhouetteName,raw));
+            await shapeSha.fill(digest);
+            await shapeVerify.press("Enter");
+          };
+          await shape.getByText("Silüet farkı raporunu aç (isteğe bağlı)",{exact:true}).click();
+          assert.equal(await shapeVerify.isDisabled(),true);
+          await audit(silhouette,"0".repeat(64));
+          await shape.getByRole("alert").getByText("Seçilen silüet raporu not aldığın izle eşleşmiyor.",{exact:true}).waitFor();
+          const wrong=JSON.parse(silhouette);
+          wrong.sonra_glb_sha256=wrong.once_glb_sha256;
+          await audit(Buffer.from(JSON.stringify(wrong)));
+          await shape.getByRole("alert").getByText("Silüet raporu onaylı ortak kadraj ve iki üretimle eşleşmiyor.",{exact:true}).waitFor();
+          const forged=JSON.parse(silhouette);
+          forged.gorunumler[0].bas.eklenen++;
+          forged.gorunumler[5].bas.eklenen++;
+          await audit(Buffer.from(JSON.stringify(forged)));
+          await shapeProof.waitFor();
+          await stageMask();
+          await shapeMeasure.getByRole("alert").getByText(
+            "Silüet PNG piksel sayıları veya sınır kutuları onaylı raporla eşleşmiyor.",{exact:true}).waitFor();
+          await audit(silhouette);
+          await shapeProof.waitFor();
+          const counts=JSON.parse(silhouette).gorunumler[0].bas;
+          const digits=new Intl.NumberFormat("tr-TR");
+          await shapeMeasure.getByText(digits.format(counts.eklenen)+" piksel",{exact:true}).waitFor();
+          await stageMask();
+          const mask=shapeMeasure.getByRole("img",{name:"Baş silüeti · Önden · ten ve ışık",exact:true});
+          await mask.waitFor();
+          assert.equal(await mask.evaluate(async node=>{await node.decode();return node.naturalWidth;}),320);
+          const old=await mask.getAttribute("src");
+          const kind=shapeMeasure.getByRole("combobox",{name:"Silüet ölçüm bölgesi",exact:true});
+          await kind.selectOption("yuz");
+          assert.equal(await mask.count(),0);
+          await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),old);
+          await stageMask("yuz");
+          const face=shapeMeasure.getByRole("img",{name:"Yüz ağı silüeti · Önden · ten ve ışık",exact:true});
+          await face.waitFor();
+          assert.equal(await face.evaluate(async node=>{await node.decode();return node.naturalWidth;}),320);
+          const previouslyOpen=await face.getAttribute("src");
+          const disclose=shape.getByText("Silüet farkı raporunu aç (isteğe bağlı)",{exact:true});
+          await disclose.press("Enter");
+          await face.waitFor({state:"detached"});
+          await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),previouslyOpen);
+          await shapeProof.waitFor();
+          await disclose.press("Enter");
+          await shapeMeasure.waitFor();
+          assert.equal(await face.count(),0);
+          await stageMask("yuz");
+          await face.waitFor();
+          // Keep the accepted report across angle changes, but never its previous image.
+          const stale=await face.getAttribute("src");
+          await shared.selectOption("sol-profil");
+          await shapeProof.waitFor();
+          assert.equal(await face.count(),0);
+          await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),stale);
+          await kind.selectOption("bas");
+          await stageMask("bas","01-bas.png");
+          await shapeMeasure.getByRole("alert").getByText("Yalnız 04-bas.png dosyasını seç.",{exact:true}).waitFor();
+          await stageMask("bas","04-bas.png");
+          const profileMask=shapeMeasure.getByRole("img",{name:"Baş silüeti · Sol profil",exact:true});
+          await profileMask.waitFor();
+          const profileCounts=JSON.parse(silhouette).gorunumler[3].bas;
+          await shapeMeasure.getByText(digits.format(profileCounts.cikarilan)+" piksel",{exact:true}).waitFor();
+          const profiled=await profileMask.getAttribute("src");
+          // Editing the underlying calibration tears down the entire optional scope.
+          await rigSha.fill("");
+          assert.equal(await shape.count(),0);
+          await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),profiled);
+          await inspect(calibration);
+          await rigAccepted.waitFor();
+          assert.equal(await shapeProof.count(),0);
+          await shared.selectOption("on");
+          assert.equal(await shapeMeasure.count(),0);
+          console.log("PASS actual matched silhouette pixels on both regions and profiles",width,
+            {frontAdded:counts.eklenen,profileRemoved:profileCounts.cikarilan});
+          // Switching angles retired both original photo PNG inputs as well.
+          await png("Önce").setInputFiles(file(front,editions.before.first));
+          await png("Sonra").setInputFiles(file(front,editions.after.first));
+          await page.waitForFunction(dimensions);
+          for(const [i,label] of ["Önce","Sonra"].entries())frontUrls[i]=await img(label,"Önden · ten ve ışık").getAttribute("src");
+        }
       }
       await openWipe.click();
       await wipe.waitFor();

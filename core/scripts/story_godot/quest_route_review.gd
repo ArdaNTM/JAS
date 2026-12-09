@@ -1,5 +1,5 @@
 extends VBoxContainer
-## Ephemeral bounded scene game. Starting, collecting and advancing are always explicit.
+## Bounded scene game. Checkpoints are local and explicitly written or resumed.
 const Route = preload("res://quest_route.gd")
 const Gates = preload("res://quest_passages.gd")
 const StoryActor = preload("res://quest_actor.gd")
@@ -16,6 +16,16 @@ var inbound:Dictionary={}
 var outbound:Dictionary={}
 var gate_display:Node3D
 var arrival_label:=Label.new()
+var checkpoint_resume:=Button.new()
+var checkpoint_save:=Button.new()
+var checkpoint_status:=Label.new()
+var checkpoint_summary:=Label.new()
+var checkpoint_forget:=Button.new()
+var checkpoint_confirmation:=VBoxContainer.new()
+var checkpoint_confirm:=Button.new()
+var checkpoint_keep:=Button.new()
+var queued_checkpoint_delete:=""
+var checkpoint_scope:=""
 var title_text:=""
 var cursor:=-1
 var state:="idle"
@@ -52,6 +62,27 @@ func _ready() -> void:
     add_button(heading,intro,"Görev rotasını başlat",start)
     add_button(heading,restart,"Baştan başla",start)
     add_button(heading,exit_button,"Rotadan çık",leave)
+    var checkpoint_row:=HBoxContainer.new()
+    add_child(checkpoint_row)
+    add_button(checkpoint_row,checkpoint_resume,"Kayıttan devam",resume_checkpoint)
+    add_button(checkpoint_row,checkpoint_save,"Mekân başlangıcını kaydet",save_checkpoint)
+    add_button(checkpoint_row,checkpoint_forget,"Kaydı sil…",ask_checkpoint_delete)
+    checkpoint_resume.tooltip_text="Bu yerel pakette kayıtlı mekânın başından aç."
+    checkpoint_save.tooltip_text="Yalnız bu mekânın başlangıcı kaydolur; konum ve yarım konuşma kaydolmaz."
+    checkpoint_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    checkpoint_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    add_child(checkpoint_summary)
+    add_child(checkpoint_status)
+    add_child(checkpoint_confirmation)
+    var warning:=Label.new()
+    warning.text="Bu paketin yerel kaydı silinsin mi? Öykü, sahneler ve diğer kayıtlar değişmez."
+    warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    checkpoint_confirmation.add_child(warning)
+    var decision:=HBoxContainer.new()
+    checkpoint_confirmation.add_child(decision)
+    add_button(decision,checkpoint_keep,"Vazgeç",cancel_checkpoint_delete)
+    add_button(decision,checkpoint_confirm,"Bu kaydı sil",confirm_checkpoint_delete)
+    checkpoint_confirmation.hide()
     add_child(objective_label)
     add_child(clue_label)
     add_child(arrival_label)
@@ -91,6 +122,8 @@ func configure(view: Node3D, data: Dictionary) -> void:
     playable_id=plan.get("oyuncu","")
     visible=not ordered.is_empty()
     intro.tooltip_text=title_text
+    checkpoint_scope=Route.save_scope(view.data.get("manifest_sha256",""),data.get("sha256",""))
+    refresh()
 
 func add_button(row: HBoxContainer,button: Button,title: String,on_press: Callable) -> void:
     button.text=title
@@ -103,6 +136,9 @@ func is_active() -> bool:
 
 func refresh() -> void:
     intro.visible=state=="idle"
+    refresh_checkpoint()
+    checkpoint_save.visible=can_checkpoint()
+    checkpoint_status.visible=not checkpoint_status.text.is_empty()
     restart.visible=state in ["found","exit-search","finished"]
     exit_button.visible=state!="idle"
     motion_row.visible=state in ["search","exit-search","found"]
@@ -115,6 +151,77 @@ func refresh() -> void:
     next_button.visible=state=="found"
     next_button.text="Rotayı tamamla" if cursor==ordered.size()-1 else "Sonraki mekân"
     read_button.disabled=not near_input()
+
+func room_prefix(count: int) -> Array:
+    var prefix:Array=[]
+    for i in count:
+        prefix.append(ordered[i]["mekan"])
+    return prefix
+
+func can_checkpoint() -> bool:
+    # The current objective is deliberately not yet completed. No transient
+    # position, dialogue, authored text, or player-provided path is persisted.
+    return (not checkpoint_scope.is_empty() and state=="search" and cursor>0 and
+        cursor<ordered.size() and visited==room_prefix(cursor) and is_instance_valid(avatar))
+
+func refresh_checkpoint() -> void:
+    var recorded:=state=="idle" and Route.save_exists(checkpoint_scope)
+    checkpoint_resume.visible=recorded
+    checkpoint_forget.visible=recorded
+    checkpoint_summary.visible=recorded
+    if not recorded:return
+    var index:=Route.read_save(checkpoint_scope,ordered.size())
+    checkpoint_resume.disabled=index<1
+    checkpoint_summary.text=("Yerel kayıt · %d/%d. mekânın başı." % [index+1,ordered.size()] if index>=1 else
+        "Bu paketin yerel kaydı okunamıyor. Silebilir veya rotaya baştan başlayabilirsin.")
+
+func ask_checkpoint_delete() -> void:
+    if state!="idle" or not Route.save_exists(checkpoint_scope):return
+    queued_checkpoint_delete=checkpoint_scope
+    checkpoint_confirmation.show()
+    checkpoint_keep.grab_focus()
+
+func cancel_checkpoint_delete() -> void:
+    var was_open:=checkpoint_confirmation.visible
+    queued_checkpoint_delete=""
+    checkpoint_confirmation.hide()
+    if was_open and checkpoint_forget.visible:checkpoint_forget.grab_focus()
+
+func confirm_checkpoint_delete() -> void:
+    var selected:=queued_checkpoint_delete if checkpoint_confirmation.visible else ""
+    queued_checkpoint_delete=""
+    checkpoint_confirmation.hide()
+    if state!="idle" or selected.is_empty() or selected!=checkpoint_scope:return
+    checkpoint_status.text=("Bu paketin yerel kaydı silindi." if Route.delete_save(selected) else
+        "Bu paketin yerel kaydı silinemedi.")
+    refresh()
+    if not checkpoint_forget.visible:intro.grab_focus()
+
+func save_checkpoint() -> void:
+    if not can_checkpoint():return
+    if Route.write_save(checkpoint_scope,cursor):
+        checkpoint_status.text="Mekân başlangıcı bu cihaza kaydedildi · %d/%d." % [cursor+1,ordered.size()]
+    else:
+        checkpoint_status.text="Yerel görev kaydı yazılamadı. Oyun ilerlemesi değişmedi."
+    refresh()
+    # Do not keep a direction held if keyboard focus moves to a button.
+    held.clear()
+
+func resume_checkpoint() -> void:
+    if state!="idle" or checkpoint_scope.is_empty():return
+    cancel_checkpoint_delete()
+    var index:=Route.read_save(checkpoint_scope,ordered.size())
+    if index<1:
+        checkpoint_status.text="Bu pakete ait geçerli bir görev kaydı bulunamadı."
+        refresh()
+        return
+    var edge:String="" if passages.is_empty() else passages[index-1]["kimlik"]
+    visited=room_prefix(index)
+    mount_step(index,edge)
+    checkpoint_status.text=("Yerel kayıttan açıldı · bu mekânın başındasın." if state=="search" else
+        "Kayıtlı mekân açılamadı. Baştan başlayabilirsin.")
+    checkpoint_resume.release_focus()
+    refresh()
 
 func clear_tokens() -> void:
     StoryActor.restore(play_mount)
@@ -136,6 +243,7 @@ func clear_tokens() -> void:
 
 func cancel() -> void:
     clear_tokens()
+    checkpoint_status.text=""
     cursor=-1
     state="idle"
     visited.clear()
@@ -150,6 +258,9 @@ func leave() -> void:
 
 func start() -> void:
     if ordered.is_empty() or not is_instance_valid(host):return
+    queued_checkpoint_delete=""
+    checkpoint_confirmation.hide()
+    checkpoint_status.text=""
     visited.clear()
     open_step(0)
 
@@ -157,6 +268,11 @@ func open_step(index: int, approved_edge: String="") -> void:
     if index<0 or index>=ordered.size():return
     if not passages.is_empty() and index>0:
         if index!=cursor+1 or not near_exit() or outbound.get("id","")!=approved_edge:return
+    elif index>0 and (state!="found" or index!=cursor+1 or visited!=room_prefix(index)):
+        return
+    mount_step(index,approved_edge)
+
+func mount_step(index: int, approved_edge: String) -> void:
     clear_tokens()
     var step:Dictionary=ordered[index]
     entering=true
@@ -273,6 +389,9 @@ func nudge(direction: Vector2) -> void:
 
 func route_input(event: InputEventKey) -> bool:
     var code:=event.physical_keycode if event.physical_keycode!=0 else event.keycode
+    if code==KEY_ESCAPE and event.pressed and checkpoint_confirmation.visible:
+        cancel_checkpoint_delete()
+        return true
     if code==KEY_ESCAPE and event.pressed and is_active():
         leave()
         return true

@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { installSyntheticAcousticCapture } from "./acoustic-capture-fixture.mjs";
+import { inspectLocalAcousticImports } from "./local-acoustic-import.mjs";
 
 const origin = new URL(process.env.AURA_TEST_BROWSER_URL);
 assert.equal(origin.protocol, "http:");
@@ -208,6 +209,8 @@ try {
   assert.doesNotMatch(repeatSummary,/gözlemsel P95/u);
   for (const fullPath of receiptPaths) assert.ok(!repeatSummary.includes(fullPath));
 
+  await inspectLocalAcousticImports(page, origin, receiptPaths);
+
   await stopFixtureSilence();
   const recovered = await observation();
   assert.deepEqual(recovered.reused, [true, true, true]);
@@ -401,10 +404,38 @@ try {
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
   await stopFixtureSilence();
 
+  keepFixtureQuiet();
+  await pause(475);
+  const oldClient = page.request.post(new URL("/api/assistant/respond/stream", origin).href, {
+    headers: { "X-AURA-Voice-Terminal": "1", "X-AURA-Voice-Terminal-Write": "1" },
+    data: { message: "Yalıtılmış bekleyen istemci.", conversation_only: true, live_voice: true },
+  });
+  oldClient.catch(() => {});
+  await wait(async () => (await observation()).stalled_client_write, "actual terminal writer was not held before delivery");
+  assert.equal((await observation()).stalled_client_release, false);
+  await stopFixtureSilence();
+  await addressed(.999);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).speech.at(-1) === "Yeni yanıt sağlam."
+      && (await observation()).stalled_client_provider_closed,
+    "a real newly addressed turn must reach synthesis before the other committed terminal can be sent");
+  await page.waitForFunction(() => window.__voice.sources === 13);
+  assert.equal((await observation()).stalled_client_release, false);
+  assert.ok(!(await observation()).speech.includes("Teras"));
+  assert.equal((await page.request.post(new URL("/api/browser-test/release-stalled-terminal", origin).href)).status(), 200);
+  const old = await oldClient;
+  assert.equal(old.status(), 200);
+  const retained = (await old.text()).trim().split("\n").map(row => JSON.parse(row));
+  assert.deepEqual(retained[0], { delta: "Teras" });
+  assert.equal(retained[1].voice_terminal, 1);
+  assert.equal(await page.evaluate(() => window.__voice.stoppedSources), 0);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await stopFixtureSilence();
+
   const diag = await (await page.request.get(new URL("/api/speech/live-diagnostics", origin).href)).json();
   assert.equal(diag.turns.outcomes.disconnected, 4);
   assert.equal(diag.turns.outcomes.model_unverified, 1);
-  assert.equal(diag.turns.model_catalog_check.accepted.samples, 14);
+  assert.equal(diag.turns.model_catalog_check.accepted.samples, 16);
   assert.equal(diag.turns.model_catalog_check.refused.samples, 1);
   assert.ok(!JSON.stringify(diag).includes("yalniz-sentetik"));
   assert.deepEqual(errors, []);
@@ -418,7 +449,7 @@ try {
   const accepted = page.getByText("Onaylı model kimliğini yerelde doğrulama", { exact: true });
   const denied = page.getByText("Model kimliği doğrulanamadığında geçen süre", { exact: true });
   await accepted.waitFor();
-  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /14 ölçüm/);
+  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /16 ölçüm/);
   assert.match(await denied.evaluate(node => node.nextElementSibling.textContent), /1 ölçüm/);
   await disclosures.click();
   await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.

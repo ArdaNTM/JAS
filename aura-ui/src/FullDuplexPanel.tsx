@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getVoiceReadiness, type VoiceReadiness } from "./api/client";
 import LiveVoiceDiagnostics from "./components/LiveVoiceDiagnostics";
+import LocalAcousticComparison from "./components/LocalAcousticComparison";
 import LocalTtsBenchmark from "./components/LocalTtsBenchmark";
 import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
 import type { ConversationReplyTiming } from "./voice/conversationReplyTiming";
@@ -169,6 +170,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         {voice.active && voice.wakeDetected && <p role="status">Uyandırma kelimesi algılandı. Komut gönderilmedi.</p>}
       </section>
       <LiveVoiceDiagnostics />
+      <LocalAcousticComparison />
       {voice.active && voice.captureTiming && (
         <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
           <summary className="cursor-pointer">Son başarılı ses tanıma ölçümü</summary>

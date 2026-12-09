@@ -200,7 +200,7 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
                 points,faces=hair_shell(candidate,height)
                 sampled.from_pydata(points,[],faces)
                 sampled.update()
-                styled_locks=haircraft(candidate,height,craft,fitted=(Surface(sampled),actual_skin))
+                styled_locks=haircraft(candidate,height,craft,fitted=(Surface(sampled,exterior_vertices=len(points)//2),actual_skin))
             finally:
                 bpy.data.meshes.remove(sampled)
             hair_rows=candidate

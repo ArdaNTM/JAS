@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+from queue import Empty, Queue
 import socketserver
 import threading
 import time
@@ -124,7 +125,8 @@ def test_sensor_tamper_and_stale_denied(tmp_path):
 
 
 def test_local_mqtt_real_loopback_protocol_publish_and_subscribe():
-    observed = []
+    observed: Queue[bytes] = Queue()
+    allow_record = threading.Event()
     sensor = signed_observation()
     topic = "aura/sensors/arm1/position"
 
@@ -135,7 +137,10 @@ def test_local_mqtt_real_loopback_protocol_publish_and_subscribe():
             self.request.sendall(_mqtt_packet(0x20,b"\x00\x00"))
             kind, content = _read_packet(self.request)
             if kind == 0x30:
-                observed.append(content)
+                # Separate connections deliberately finish out of order. QoS 0
+                # publish has no acknowledgement from this fixture's broker.
+                if allow_record.wait(timeout=3):
+                    observed.put(content)
             elif kind == 0x82:
                 assert content.startswith(b"\x00\x01")
                 self.request.sendall(_mqtt_packet(0x90,b"\x00\x01\x00"))
@@ -153,10 +158,17 @@ def test_local_mqtt_real_loopback_protocol_publish_and_subscribe():
                            password="local-secret-password",client_id="client-1")
         broker.publish("aura/robots/arm1/control",{"command":"halt"})
         assert broker.receive(topic)["sequence"] == sensor["sequence"]
-        assert b"halt" in observed[0]
+        assert observed.empty()  # Subscribe has completed before the other handler records.
+        allow_record.set()
+        try:
+            published = observed.get(timeout=3)
+        except Empty:
+            pytest.fail("Loopback broker did not receive the MQTT publish packet.")
+        assert b"halt" in published
         with pytest.raises(ValueError):
             broker.publish("other/host",{"a":1})
     finally:
+        allow_record.set()
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)

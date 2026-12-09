@@ -336,6 +336,7 @@ def verify_receipt(folder:Path,approval:str) -> dict:
 
 def main():
     from story_portrait_review_sheets_pair import add_commands, run_command
+    from story_portrait_review_sheets_silhouette import add_commands as add_silhouette, run_command as run_silhouette
 
     parser=argparse.ArgumentParser(description="Onaylı AURA portrelerini yerelde farklı açılardan incele.")
     cmds=parser.add_subparsers(dest="action",required=True)
@@ -352,8 +353,12 @@ def main():
     command.add_argument("--inceleme",type=Path,required=True)
     command.add_argument("--makbuz-onayi",required=True)
     add_commands(cmds)
+    add_silhouette(cmds)
     args=parser.parse_args()
     try:
+        if args.action.startswith("siluet-"):
+            run_silhouette(args)
+            return
         if args.action.startswith("cift-"):
             run_command(args)
             return

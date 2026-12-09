@@ -199,6 +199,7 @@ test("production full-duplex review and chat buttons both respect one-way audio 
     "react/jsx-runtime": { jsx, jsxs: jsx }, react: { useState: initial => [initial, () => {}], useEffect: effect => effect() },
     "./api/client": {}, "./components/LocalTtsBenchmark": { default() {} },
     "./components/LiveVoiceDiagnostics": { default() {} },
+    "./components/LocalAcousticComparison": { default() {} },
     "./voice/acousticTimingReceipt": acousticReceipt,
   }).default;
   const starts = [];
