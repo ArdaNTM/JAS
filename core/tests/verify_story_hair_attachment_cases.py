@@ -104,7 +104,7 @@ def negative():
     try:
         fit_outer_rows(severe,1.54,face)
     except ValueError as error:
-        assert "sınır" in str(error).casefold() or "örtüş" in str(error).casefold()
+        assert any(word in str(error).casefold() for word in ("sınır","örtüş","gömülü"))
     else:
         raise AssertionError("Büyük güvensiz yama kesiti sessizce değiştirildi.")
     for rows,height in [([],1.54),(severe,.79),(severe,2.41),(severe[:-1]+[severe[0][:-1]],1.54)]:

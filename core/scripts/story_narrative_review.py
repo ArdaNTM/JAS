@@ -375,6 +375,10 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
         actual={row["id"]:row["local_portrait_plan"] for row in manifest["characters"] if "local_portrait_plan" in row}
         if actual!=approved:
             raise ValueError("Üretilen portrelerin kimliği veya kaynak izi onaylı planla eşleşmiyor.")
+        from story_hair_attachment_receipt import FALLBACK
+        for row in manifest["characters"]:
+            if row.get("local_hair_attachment",{}).get("durum")=="kaynak-korundu":
+                print(f"{row['id']} · {FALLBACK}")
 
 
 def main():

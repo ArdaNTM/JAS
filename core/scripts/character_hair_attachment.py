@@ -11,12 +11,26 @@ import math
 
 PROFILE = "saca-yapisan-kilavuz-1"
 TAG = "aura_haircraft_attachment"
+STATUS = "aura_haircraft_attachment_status"
+APPLIED = "uygulandi"
+PRESERVED = "kaynak-korundu"
+REASON = "aura_haircraft_attachment_reason"
+GEOMETRY_LIMIT = "geometri-siniri"
 RING_SECTIONS = 8
 SKIN_TARGET = .00120
 SKIN_MINIMUM = .00026
 MAX_SCALP_PUSH = .016
 CONTACT = .00008
 PRESENT = .00022
+
+
+class HairAttachmentLimit(ValueError):
+    """The authored hairstyle has no accepted fit within its original budget."""
+
+
+def _bounded(candidate, original, limit):
+    move=candidate-original
+    return original+move.normalized()*(limit-1.e-6) if move.length>limit else candidate
 
 
 @dataclass(frozen=True)
@@ -98,11 +112,13 @@ def fit_outer_rows(rows, height:float, skin:Surface):
     fitted=[[p.copy() for p in row] for row in src]
     width=len(src[0])
     target=height*SKIN_TARGET
+    capacity=height*MAX_SCALP_PUSH
     for j,row in enumerate(src):
         for i,point in enumerate(row):
             measurement=skin.closest(point)
             if measurement.signed < target:
-                fitted[j][i]+= _side_normal(point,measurement,height)*(target-measurement.signed)
+                lift=_side_normal(point,measurement,height)*(target-measurement.signed)
+                fitted[j][i]=_bounded(point+lift,point,capacity)
     # A single controlled local blend avoids a hard transition where an
     # otherwise successful neighboring sample did not need projection.
     zero=skin.vector((0.,0.,0.))
@@ -117,9 +133,8 @@ def fit_outer_rows(rows, height:float, skin:Surface):
                 delta=delta.normalized()*min(.00068*height,.35*delta.length)
                 measured=skin.closest(fitted[j][i])
                 if delta.dot(measured.normal)>0:
-                    fitted[j][i]+=delta
+                    fitted[j][i]=_bounded(fitted[j][i]+delta,src[j][i],capacity)
     triangles=list(_cell_triangles(src))
-    capacity=height*MAX_SCALP_PUSH
     for _ in range(7):
         correction={}
         min_allowed=SKIN_MINIMUM*height
@@ -137,15 +152,15 @@ def fit_outer_rows(rows, height:float, skin:Surface):
         if not correction:
             break
         for (j,i),change in correction.items():
-            fitted[j][i]+=change*1.14
+            fitted[j][i]=_bounded(fitted[j][i]+change*1.14,src[j][i],capacity)
     if any((new-old).length>capacity for before,after in zip(src,fitted,strict=True)
            for old,new in zip(before,after,strict=True)):
-        raise ValueError("Saç örtüsü mevcut başa düzenleme sınırında uydurulamadı.")
+        raise HairAttachmentLimit("Saç örtüsü mevcut başa düzenleme sınırında uydurulamadı.")
     if any(skin.signed(q)<-.00010*height for row in fitted for q in row):
-        raise ValueError("Saç örtüsünde başa gömülü yüzey kaldı.")
+        raise HairAttachmentLimit("Saç örtüsünde başa gömülü yüzey kaldı.")
     if any(skin.signed(q)<-.00014*height for tri in triangles
            for q in _test_points(*(fitted[j][i] for j,i in tri))):
-        raise ValueError("Saç örtüsü kesitinde başla örtüşen yama kaldı.")
+        raise HairAttachmentLimit("Saç örtüsü kesitinde başla örtüşen yama kaldı.")
     return [[tuple(p) for p in row] for row in fitted]
 
 
@@ -226,7 +241,7 @@ def attached_rings(surface:Surface,skin:Surface,samples,sections,height):
         tangent=b-a
         tangent-=normal*tangent.dot(normal)
         if tangent.length_squared<1.e-10:
-            raise ValueError("Saç kılavuzu komşu üçgenlerde teğetini kaybetti.")
+            raise HairAttachmentLimit("Saç kılavuzu komşu üçgenlerde teğetini kaybetti.")
         tangent.normalize()
         lateral=normal.cross(tangent).normalized()
         if previous is not None and lateral.dot(previous)<0:
@@ -241,5 +256,5 @@ def attached_rings(surface:Surface,skin:Surface,samples,sections,height):
                 result.append([tuple(x) for x in placement])
                 break
         else:
-            raise ValueError(f"Saç tutamının {i+1}. kesiti yerel örtüye güvenilir biçimde oturmadı.")
+            raise HairAttachmentLimit(f"Saç tutamının {i+1}. kesiti yerel örtüye güvenilir biçimde oturmadı.")
     return result

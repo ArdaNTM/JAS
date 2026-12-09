@@ -383,6 +383,12 @@ def read_package(folder):
                     id_face_craft=asset_id
                 else:
                     require(not has_face_craft(doc),"Seçilmemiş karaktere yüz işçiliği eklenmiş.")
+                from story_hair_attachment_receipt import verify_hair_fit_receipt
+                try:
+                    hair_attachment=verify_hair_fit_receipt(row,rigs[0])
+                except ValueError as error:
+                    fail(f"Saç yerleşimi doğrulanamadı: {asset_id} · {error}")
+                if hair_attachment is not None:checked["hair_attachment"]=hair_attachment
                 checked.update(bones=bones, clips=clips)
                 result["characters"].append(checked)
             else:
