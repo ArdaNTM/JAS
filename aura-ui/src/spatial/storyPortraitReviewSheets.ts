@@ -137,7 +137,11 @@ export async function inspectPortraitSheet(
   return { actor, manifestSha256, storySha256, assetManifestSha256, blendSha256, glbSha256, views, contact };
 }
 
-export type CalibrationProof = Readonly<{ manifestSha256: string; targetUm: readonly [number, number, number] }>;
+export type CalibrationProof = Readonly<{
+  manifestSha256: string;
+  targetUm: readonly [number,number,number];
+  frontAxesQ: readonly [readonly [number,number,number],readonly [number,number,number]];
+}>;
 
 // Quantized native metadata is only checked for closed shape, integer bounds,
 // order and exact approval binding. The browser does not reconstruct cameras,
@@ -178,6 +182,7 @@ function inspectCalibrationProfile(value: unknown) {
   if (!Array.isArray(frame.kameralar) || frame.kameralar.length!==SHEET_VIEWS.length) {
     throw Error("Ortak kadrajda altı sabit kamera kaydı olmalı.");
   }
+  let frontAxesQ: CalibrationProof["frontAxesQ"] | null = null;
   for(const [index,entry] of frame.kameralar.entries()) {
     const camera=exact(entry,["kimlik","matris_q","isiklar"],"Kadraj kamerası");
     if (camera.kimlik!==SHEET_VIEWS[index][0]) throw Error("Kadraj kamera kimliği veya sırası değişmiş.");
@@ -185,6 +190,7 @@ function inspectCalibrationProfile(value: unknown) {
     if (matrix[12]!==0 || matrix[13]!==0 || matrix[14]!==0 || matrix[15]!==1_000_000) {
       throw Error("Kamera matrisi sabit dönüşüm biçimine uymuyor.");
     }
+    if (index===0) frontAxesQ=[[matrix[0],matrix[4],matrix[8]],[matrix[1],matrix[5],matrix[9]]];
     if (!Array.isArray(camera.isiklar) || camera.isiklar.length!==3) {
       throw Error("Her kadraj kamerasında üç ışık kaydı olmalı.");
     }
@@ -195,7 +201,8 @@ function inspectCalibrationProfile(value: unknown) {
       boundPositive(light.boyut_um,2_000_000,"Işık boyutu");
     }
   }
-  return [target[0],target[1],target[2]] as const;
+  if (!frontAxesQ) throw Error("Onaylı ön kamera bulunamadı.");
+  return { targetUm:[target[0],target[1],target[2]] as const, frontAxesQ };
 }
 
 export async function inspectPortraitSharedCalibration(
@@ -217,8 +224,7 @@ export async function inspectPortraitSharedCalibration(
   }
   verifyCalibrationEdition(record.once,pair.before,"Önce");
   verifyCalibrationEdition(record.sonra,pair.after,"Sonra");
-  const targetUm = inspectCalibrationProfile(record.kadraj);
-  return { manifestSha256, targetUm };
+  return { manifestSha256, ...inspectCalibrationProfile(record.kadraj) };
 }
 
 /** Inspect a bounded still PNG container; the browser decodes pixels only after hash approval. */
