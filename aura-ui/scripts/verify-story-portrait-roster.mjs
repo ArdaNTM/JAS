@@ -27,6 +27,89 @@ const browser=await chromium.launch({executablePath:process.env.AURA_BROWSER_EXE
   args:["--no-sandbox","--disable-background-networking","--mute-audio"]});
 const api="/api/creative/local-portrait";
 
+async function downloadFile(page,region,label,name){
+  const [artifact]=await Promise.all([
+    page.waitForEvent("download"),
+    region.getByRole("link",{name:label,exact:true}).click(),
+  ]);
+  assert.equal(artifact.suggestedFilename(),name);
+  return read(await artifact.path());
+}
+
+async function createInStudio(page,roster,observable,state){
+  const original=await read(join(root,"original-portreler.json"));
+  const body=JSON.parse(initialPacket.story);
+  const names=new Map(body.characters.map(({id,name})=>[id,name]));
+  const author=roster.getByRole("region",{name:"Yeni yerel portre iş sırası",exact:true});
+  await roster.getByRole("button",{name:"Yeni iş sırası hazırla",exact:true}).click();
+  const localStory=author.getByLabel("Yeni iş sırası için öykü dosyası",{exact:true});
+  const localPortrait=author.getByLabel("Yeni iş sırası için sürüm 2 portre taslağı",{exact:true});
+  const inspect=author.getByRole("button",{name:"Kaynakları yalnız bu cihazda incele",exact:true});
+  await localStory.setInputFiles(file("owner-story.json",initialPacket.story));
+  const incorrect=Buffer.from(JSON.stringify({...JSON.parse(original),surum:2,izin:"none"}));
+  await localPortrait.setInputFiles(file("owner-portraits.json",incorrect));
+  await inspect.click();
+  await author.getByRole("alert").waitFor();
+  await localPortrait.setInputFiles(file("owner-portraits.json",original));
+  await inspect.click();
+  const jobs=author.getByRole("list",{name:"Düzenlenen portre işlerinin sırası",exact:true});
+  const prepare=author.getByRole("button",{name:"Yalnız seçili portrelerin iş sırasını hazırla",exact:true});
+  await jobs.waitFor({state:"attached"});
+  assert.equal(await prepare.isDisabled(),true,"owner must explicitly choose each role");
+  assert.equal(await jobs.getByRole("listitem").count(),0);
+  const labels={iris:"Ayrıntılı iris",bakis:"Yatay bakış",kas:"Kaş mimikleri","goz-acikligi":"Göz açıklığı",yuz:"Yüz işçiliği"};
+  // Add in reverse. The user can set independent options and explicitly reorder.
+  for(const item of initialPacket.value.isler.slice().reverse()){
+    const name=names.get(item.karakter);
+    await author.getByRole("checkbox",{name:name+" iş sırasına eklensin",exact:true}).check();
+    const card=jobs.getByRole("group",{name:new RegExp("^"+name+" · İş","u")});
+    await card.getByLabel(name+" için çıktı kısa adı",{exact:true}).fill(item.cikti_adi);
+    for(const option of item.secenekler.slice().reverse())await card.getByRole("checkbox",{name:labels[option],exact:true}).check();
+  }
+  const [first,second]=initialPacket.value.isler;
+  const firstName=names.get(first.karakter),secondName=names.get(second.karakter);
+  const path=jobs.getByLabel(secondName+" için çıktı kısa adı",{exact:true});
+  await path.fill(first.cikti_adi);
+  assert.equal(await prepare.isDisabled(),true);
+  assert.equal(await jobs.getByText("Bu çıktı adı iki ayrı işte kullanılıyor.",{exact:true}).count(),2);
+  await path.fill("../not-an-output");
+  assert.equal(await prepare.isDisabled(),true);
+  await path.fill(second.cikti_adi);
+  await jobs.getByRole("button",{name:firstName+" sırasını öne al",exact:true}).click();
+  await prepare.click();
+  const prepared=author.getByRole("region",{name:"Hazırlanan yerel iş sırası",exact:true});
+  await prepared.waitFor();
+  assert.equal(await prepared.locator("[data-roster-digest=manifest]").innerText(),initialPacket.hash);
+  assert.equal(await prepared.getByRole("listitem").count(),2);
+  const zip=await downloadFile(page,prepared,"İş sırasını ZIP olarak indir","aura-portre-isleri.zip");
+  const selection=await downloadFile(page,prepared,"Özgün iş seçimi dosyasını indir","portre-is-secimi.json");
+  assert.equal(sha(selection),initialPacket.value.secim_sha256);
+  assert.equal(await prepared.locator("[data-roster-digest=selection]").innerText(),sha(selection));
+  const chosenPath=join(root,"owner-selection.json"), zipPath=join(root,"owner-draft.zip"), directory=join(root,"owner-draft");
+  await writeFile(chosenPath,selection,{flag:"wx"});
+  await writeFile(zipPath,zip,{flag:"wx"});
+  const namesInZip=execFileSync("unzip",["-Z","-1",zipPath],{encoding:"utf8"}).trim().split("\n").sort();
+  assert.deepEqual(namesInZip,(await readdir(initial)).sort(),"archive has only exact reviewed portable files");
+  execFileSync("unzip",["-q",zipPath,"-d",directory]);
+  for(const name of namesInZip)assert.deepEqual(await read(join(directory,name)),await read(join(initial,name)),
+    "independent native compiler emits exactly same file: "+name);
+  const nativeArgs=["--taslak",directory,"--taslak-onayi",initialPacket.hash];
+  const run=(action,args)=>execFileSync(process.env.AURA_TEST_PYTHON,[runner,action,...args],{encoding:"utf8"});
+  assert.match(run("dogrula",nativeArgs),/Hiçbir onay verilmedi/u);
+  assert.match(run("kaynak",[...nativeArgs,"--oyku",join(initial,"oyku.json"),"--portreler",join(root,"original-portreler.json"),
+    "--secim",chosenPath,"--secim-onayi",sha(selection)]),/üç tam özgün kaynakla doğrulandı/u);
+  await prepared.getByRole("button",{name:"Rol seçimlerini değiştir",exact:true}).click();
+  assert.equal(await prepared.count(),0,"editing removes both previous download actions");
+  await prepare.click();
+  await prepared.waitFor();
+  assert.equal(await prepared.locator("[data-roster-digest=manifest]").innerText(),initialPacket.hash,"unchanged review is deterministic");
+  assert.deepEqual(await observable(),state,"source selection and downloads must not start a provider");
+  await prepared.getByRole("button",{name:"Hazırlanan iş sırasını incele",exact:true}).click();
+  await roster.getByRole("list",{name:"Bu iş sırasındaki roller",exact:true}).waitFor();
+  await roster.getByRole("button",{name:"İş sırasının hazırlandığı ekrana dön",exact:true}).click();
+  await prepared.getByRole("button",{name:"Hazırlanan iş sırasını incele",exact:true}).click();
+}
+
 try {
   const prior=[];
   let previousReport;
@@ -73,20 +156,23 @@ try {
     await studio.getByRole("button",{name:"Portre atölyesini aç",exact:true}).click();
     const roster=studio.getByRole("region",{name:"Yerel portre iş sırası",exact:true});
     await roster.getByRole("button",{name:"Portre iş sırasını aç",exact:true}).click();
-    const rosterFile=roster.getByLabel(/^Yerel iş sırası dosyası/u);
-    const storyFile=roster.getByLabel(/^İş sırasındaki tam öykü dosyası/u);
-    const rosterPin=roster.getByLabel("İş sırasının beklenen SHA-256 izi",{exact:true});
-    const verify=roster.getByRole("button",{name:"İş sırasını yalnız bu cihazda doğrula",exact:true});
-    await rosterFile.setInputFiles(file("aura-portre-isleri.json",current.raw));
-    await storyFile.setInputFiles(file("oyku.json",Buffer.concat([current.story,Buffer.from(" ")])));
-    await rosterPin.fill("0".repeat(64));
-    await verify.click();
-    await roster.getByRole("alert").getByText(/İş sırası dosyası beklenen izle eşleşmedi/u).waitFor();
-    await rosterPin.fill(current.hash);
-    await verify.click();
-    await roster.getByRole("alert").getByText(/Öykü dosyası .* eşleşmedi/u).waitFor();
-    await storyFile.setInputFiles(file("oyku.json",current.story));
-    await verify.click();
+    if(number===0)await createInStudio(page,roster,observable,previous);
+    else {
+      const rosterFile=roster.getByLabel(/^Yerel iş sırası dosyası/u);
+      const storyFile=roster.getByLabel(/^İş sırasındaki tam öykü dosyası/u);
+      const rosterPin=roster.getByLabel("İş sırasının beklenen SHA-256 izi",{exact:true});
+      const verify=roster.getByRole("button",{name:"İş sırasını yalnız bu cihazda doğrula",exact:true});
+      await rosterFile.setInputFiles(file("aura-portre-isleri.json",current.raw));
+      await storyFile.setInputFiles(file("oyku.json",Buffer.concat([current.story,Buffer.from(" ")])));
+      await rosterPin.fill("0".repeat(64));
+      await verify.click();
+      await roster.getByRole("alert").getByText(/İş sırası dosyası beklenen izle eşleşmedi/u).waitFor();
+      await rosterPin.fill(current.hash);
+      await verify.click();
+      await roster.getByRole("alert").getByText(/Öykü dosyası .* eşleşmedi/u).waitFor();
+      await storyFile.setInputFiles(file("oyku.json",current.story));
+      await verify.click();
+    }
     const roleList=roster.getByRole("list",{name:"Bu iş sırasındaki roller",exact:true});
     await roleList.waitFor();
     assert.equal(await roleList.getByRole("listitem").count(),current.value.isler.length);
@@ -97,7 +183,8 @@ try {
     async function selectRole(button,filename,raw){
       await button.click();
       const picker=roster.getByLabel("Seçilen tek karakterin portre dosyası",{exact:true});
-      await picker.setInputFiles(file(filename,raw));
+      if(number===0)assert.equal(await picker.count(),0,"authored snapshot supplies only the chosen local portrait");
+      else await picker.setInputFiles(file(filename,raw));
       await roster.getByRole("button",{name:"Yalnız bu portreyi yerelde hazırla",exact:true}).click();
     }
     const report=roster.getByRole("region",{name:"Yerel teslim raporu",exact:true});
@@ -114,8 +201,10 @@ try {
       await report.getByRole("button",{name:"Teslim raporunu bırak",exact:true}).click();
       assert.equal(await roster.getByText("Seçilen rapora göre yerel dosyalar eşleşti.",{exact:true}).count(),0);
     }
-    await selectRole(chosenButton,chosen.portre_dosyasi,Buffer.concat([portrait,Buffer.from(" ")]));
-    await roster.getByRole("alert").getByText(/Hazırlık sırasında incelenmiş kaynak değişti/u).waitFor();
+    if(number){
+      await selectRole(chosenButton,chosen.portre_dosyasi,Buffer.concat([portrait,Buffer.from(" ")]));
+      await roster.getByRole("alert").getByText(/Hazırlık sırasında incelenmiş kaynak değişti/u).waitFor();
+    }
     await selectRole(chosenButton,chosen.portre_dosyasi,portrait);
     await local.getByRole("region",{name:"İzin bekleyen üretim seçimi",exact:true}).waitFor();
     assert.equal(await local.getByRole("checkbox").count(),0,"fixed choices are not editable");

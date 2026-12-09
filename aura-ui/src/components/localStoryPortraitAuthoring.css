@@ -195,3 +195,20 @@
   outline:2px solid currentColor;
   outline-offset:.1rem;
 }
+
+.aura-roster-author-picks {
+  grid-template-columns:minmax(0,1fr);
+  margin-block:.55rem;
+}
+.aura-roster-author-picks input[type=search] {min-inline-size:0;max-inline-size:min(100%,26rem)}
+.aura-roster-role .aura-portrait-fields {grid-template-columns:minmax(0,1fr)}
+.aura-roster-role input[type=text] {min-inline-size:0;max-inline-size:100%}
+.aura-roster-role .aura-portrait-fields label:has(input[type=checkbox]),
+.aura-roster-author-picks .aura-roster-role label {
+  display:flex;
+  align-items:flex-start;
+  gap:.45rem;
+  padding:.2rem 0;
+  min-block-size:2rem;
+}
+.aura-roster-role input[type=checkbox] {flex:none}
