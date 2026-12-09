@@ -202,7 +202,7 @@ def export_gltf(filepath, *, zero_origin=False):
 
 
 def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False, motion=None, motion_sha=None,
-                   costume=None,costume_sha=None,identity=None,identity_sha=None,dialogue=None,dialogue_sha=None,iris_craft=False,eye_gaze=False,brow_expression=False,lid_expression=False):
+                   costume=None,costume_sha=None,identity=None,identity_sha=None,dialogue=None,dialogue_sha=None,iris_craft=False,eye_gaze=False,brow_expression=False,lid_expression=False,face_craft=False):
     import bpy
     from create_deformable_character_blender import generate
     from character_portrait_blender import PALETTE_PROFILE
@@ -210,7 +210,7 @@ def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False
                                                        wardrobe=wardrobe, footwear=footwear, articulated_hands=articulated_hands,
                                                        motion=motion, motion_sha=motion_sha,
                                                        costume=costume,costume_sha=costume_sha,
-                                                       identity=identity,identity_sha=identity_sha,dialogue=dialogue,iris_craft=iris_craft,eye_gaze=eye_gaze,brow_expression=brow_expression,lid_expression=lid_expression))
+                                                       identity=identity,identity_sha=identity_sha,dialogue=dialogue,iris_craft=iris_craft,eye_gaze=eye_gaze,brow_expression=brow_expression,lid_expression=lid_expression,face_craft=face_craft))
     rig["aura_story_id"] = asset["id"]
     rig["aura_location_id"] = asset["location"]
     rig["aura_character_name"] = asset["name"]
@@ -366,6 +366,7 @@ def main(argv):
     parser.add_argument("--ayrintili-iris",action="append",default=[],help="Ayrıntılı iris üretilecek özgün karakter kimliği.")
     parser.add_argument("--bakis",action="append",default=[],help="Düzenlenebilir bakış hedefleri eklenecek özgün karakter kimliği.")
     parser.add_argument("--kas-mimigi",action="append",default=[],help="Bağımsız kaş mimikleri eklenecek özgün karakter kimliği.")
+    parser.add_argument("--yuz-isciligi",action="append",default=[],help="Ten ve yüz mimikleri için onaylı tek v2 portre kimliği.")
     parser.add_argument("--goz-ifadesi",action="append",default=[],help="Bağımsız göz açıklığı eklenecek özgün karakter kimliği.")
     parser.add_argument("--mizansen-plani",type=Path,help="İncelenen yerel oyuncu yerleşimi ve kamera planı.")
     parser.add_argument("--mizansen-onayi",help="Mizansen planının SHA-256 onay izi.")
@@ -413,6 +414,8 @@ def main(argv):
         from story_portrait_plan import read_portraits
         job,_,identity_sha=read_portraits(cfg.portre_plani,plan["characters"],approved_sha=cfg.portre_onayi)
         identities={item["karakter"]:item for item in job["portreler"]}
+    from story_character_face_craft import PROFILE as FACE_PROFILE, selected_face
+    crafted_face=selected_face(cfg.yuz_isciligi,identities)
     dialogue=dialogue_sha=None
     if cfg.diyalog_plani or cfg.diyalog_onayi is not None:
         if not (cfg.diyalog_plani and cfg.diyalog_onayi):
@@ -507,7 +510,7 @@ def main(argv):
                        dialogue=local_dialogue,dialogue_sha=dialogue_sha if local_dialogue else None,iris_craft=asset["id"] in iris_actors,
                        eye_gaze=asset["id"] in gaze_actors,
                        brow_expression=asset["id"] in brow_actors,
-                       lid_expression=asset["id"] in lid_actors)
+                       lid_expression=asset["id"] in lid_actors,face_craft=asset["id"]==crafted_face)
         row = {**asset, "wardrobe": wardrobe, "footwear": footwear, "files": record(root, stem)}
         if custom_motion:
             row["local_motion_plan"] = {"sha256": motion_sha, "plan": custom_motion}
@@ -520,6 +523,7 @@ def main(argv):
         if asset["id"] in iris_actors:row["local_iris_detail"]="radial-pigment-1"
         if asset["id"] in gaze_actors:row["local_eye_gaze"]=GAZE_PROFILE
         if asset["id"] in brow_actors:row["local_brow_expression"]=BROW_PROFILE
+        if asset["id"]==crafted_face:row["local_face_craft"]=FACE_PROFILE
         if asset["id"] in lid_actors:row["local_lid_expression"]=LID_PROFILE
         manifest["characters"].append(row)
     for location in plan["locations"]:

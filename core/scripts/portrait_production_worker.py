@@ -40,7 +40,7 @@ def run(
     # environment setting, external photo, general command or add-on is accepted.
     bake(story, story_sha, target, str(blender), portrait_file=portrait,
          portrait_sha=portrait_sha, iris_actors=(actor,), gaze_actors=(actor,),
-         brow_actors=(actor,), lid_actors=(actor,))
+         brow_actors=(actor,), lid_actors=(actor,), face_actors=(actor,))
     package, _ = read_package(target)
     if [row["id"] for row in package["characters"] if row["id"] == actor] != [actor]:
         raise ValueError("Doğrulanan pakette seçilen yüz bulunamadı.")

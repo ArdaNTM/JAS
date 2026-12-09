@@ -34,7 +34,7 @@ OPERATION = CAPABILITY
 PROVIDER = "creative.portrait.blender.local"
 TOOL = "produce_reviewed_portrait"
 SCOPE = "creative/portrait/owner-selected-local-output"
-RECIPE = "portre-atolyesi-v1"
+RECIPE = "portre-atolyesi-ten-mimik-v2"
 STORY_LIMIT = 32_768
 PORTRAIT_LIMIT = 8192
 MAX_FILES = 32
@@ -236,7 +236,8 @@ def _receipt(folder: Path, selected: PortraitSelection, destination: str, previe
         proof = owners[0]["local_portrait_plan"] if len(owners) == 1 else {}
         if (len(owners) != 1 or owners[0]["id"] != selected.actor
                 or proof.get("sha256") != selected.portrait_sha256
-                or proof["plan"]["karakter"] != selected.actor):
+                or proof["plan"]["karakter"] != selected.actor
+                or owners[0].get("local_face_craft") != "ten-mimik-1"):
             raise ValueError
         actor_files = None
         for prefix, rows in (("karakter", characters), ("mekan", locations)):

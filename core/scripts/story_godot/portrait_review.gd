@@ -8,6 +8,10 @@ const CHANNELS := [
     ["right_eye","Sağ göz kapama","Göz kapama","R"],
     ["brows","Kaş kaldır","Kaş kaldır",""],
 ]
+const FACE_CRAFT := ["Yanak kaldırma","Çene gerilimi"]
+var craft_row := HFlowContainer.new()
+var craft_sliders: Array[HSlider] = []
+var craft_mesh: MeshInstance3D
 var face: MeshInstance3D
 var trigger := Button.new()
 var detail := VBoxContainer.new()
@@ -72,6 +76,23 @@ func _ready() -> void:
             slider.value_changed.connect(apply.bind(channel[0]))
             row.add_child(slider)
             sliders[channel[0]] = slider
+    detail.add_child(craft_row)
+    craft_row.visible=false
+    for index in FACE_CRAFT.size():
+        var pair := HBoxContainer.new()
+        craft_row.add_child(pair)
+        var label := Label.new()
+        label.text=FACE_CRAFT[index]
+        pair.add_child(label)
+        var slider := HSlider.new()
+        slider.min_value=0.
+        slider.max_value=1.
+        slider.step=.01
+        slider.custom_minimum_size.x=96.
+        slider.tooltip_text=FACE_CRAFT[index]+" · ok tuşlarıyla ayarla"
+        slider.value_changed.connect(apply_face_craft.bind(index))
+        pair.add_child(slider)
+        craft_sliders.append(slider)
     detail.add_child(gaze_row)
     var gaze_label := Label.new()
     gaze_label.text = "Bakış · sağ / sol"
@@ -173,6 +194,11 @@ func bind_actor(candidate: Node3D) -> void:
             continue
         if extras.get("aura_portrait_part")=="face" and mesh.get_blend_shape_count()>0:
             face=mesh
+            if (extras.get("aura_face_craft")=="ten-mimik-1" and mesh.get_blend_shape_count()==3
+                and mesh.mesh.get_blend_shape_name(0)=="Gülümseme"
+                and mesh.mesh.get_blend_shape_name(1)==FACE_CRAFT[0]
+                and mesh.mesh.get_blend_shape_name(2)==FACE_CRAFT[1]):
+                craft_mesh=mesh
         if (extras.get("aura_eye_gaze") == "yatay-bakis-1" and mesh.get_blend_shape_count() == 3
             and mesh.mesh.get_blend_shape_name(1) == "Bakış sol" and mesh.mesh.get_blend_shape_name(2) == "Bakış sağ"):
             gaze_bindings.append(mesh)
@@ -199,9 +225,11 @@ func bind_actor(candidate: Node3D) -> void:
         full=full and not bindings[id].is_empty()
     if not full:
         bindings.clear()
+        craft_mesh=null
         face=null
         caption.text="Bu karakterde dört ayrı mimik denetimi yok."
         return
+    craft_row.visible=is_instance_valid(craft_mesh)
     gaze_row.visible = gaze_bindings.size() == 8
     if not gaze_row.visible:
         gaze_bindings.clear()
@@ -218,6 +246,9 @@ func bind_actor(candidate: Node3D) -> void:
 func release() -> void:
     if close_up:
         toggle_close_up(false)
+    reset_face_craft()
+    craft_mesh=null
+    craft_row.visible=false
     gaze_bindings.clear()
     gaze_row.visible=false
     brow_bindings.clear()
@@ -352,7 +383,17 @@ func apply_lid(value: float, side: String) -> void:
             mesh.set_blend_shape_value(1,maxf(0.,-safe)*available)
             mesh.set_blend_shape_value(2,maxf(0.,safe)*available)
 
+func apply_face_craft(value: float,index: int) -> void:
+    if is_instance_valid(craft_mesh) and is_finite(value) and index>=0 and index<FACE_CRAFT.size():
+        craft_mesh.set_blend_shape_value(index+1,clampf(value,0.,1.))
+
+func reset_face_craft() -> void:
+    for index in craft_sliders.size():
+        craft_sliders[index].set_value_no_signal(0.)
+        apply_face_craft(0.,index)
+
 func set_mix(channels: Dictionary) -> void:
+    reset_face_craft()
     for side in lid_sliders:
         lid_sliders[side].set_value_no_signal(0.)
         apply_lid(0.,side)

@@ -241,6 +241,7 @@ def read_package(folder):
             require(reviewed==route,"Rehber konuşması bildirimde onaylı kaynak metinden farklı.")
         route_rooms={step["mekan"]:(index,step) for index,step in enumerate(route["adimlar"])}
         result["quest_route"]=route_meta
+    id_face_craft=None
     bytes_read = 0
     payloads = {}
     for kind, entries in groups.items():
@@ -366,6 +367,19 @@ def read_package(folder):
                         fail("Göz açıklığı doğrulanamadı: "+str(error))
                 else:
                     require(not has_lid_expression(doc), "Seçilmemiş karaktere göz açıklığı eklenmiş.")
+                from story_character_face_craft import has_face_craft, inspect_face_craft
+                if "local_face_craft" in row:
+                    require("haircraft" in checked and id_face_craft is None,
+                            "Yüz işçiliği yalnız onaylı bir v2 portreye uygulanabilir.")
+                    from story_dialogue_glb import chunks
+                    try:
+                        _, face_binary = chunks(raw)
+                        checked["face_craft"] = inspect_face_craft(doc, face_binary, nodes, rigs[0], row["local_face_craft"])
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Yüz işçiliği doğrulanamadı: "+str(error))
+                    id_face_craft=asset_id
+                else:
+                    require(not has_face_craft(doc),"Seçilmemiş karaktere yüz işçiliği eklenmiş.")
                 checked.update(bones=bones, clips=clips)
                 result["characters"].append(checked)
             else:

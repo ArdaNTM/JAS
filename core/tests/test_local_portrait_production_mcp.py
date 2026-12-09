@@ -243,6 +243,7 @@ def _fake_result(stage, selection, preview):
     raw = json.loads(preview)
     row = raw["characters"][0]
     room = raw["locations"][0]
+    row["local_face_craft"] = "ten-mimik-1"
     row["local_portrait_plan"] = {
         "sha256": selection.portrait_sha256,
         "plan": json.loads(selection.portrait)["portreler"][0],
@@ -379,6 +380,7 @@ def test_approved_mcp_call_produces_native_only_selected_portrait(tmp_path):
         manifest = json.loads((folder/"manifest.json").read_bytes())
         assert [row["id"] for row in manifest["characters"]] == ["jale"]
         assert len(manifest["locations"]) == 1
+        assert manifest["characters"][0]["local_face_craft"] == "ten-mimik-1"
         assert manifest["brief_sha256"] == receipt["preview_sha256"]
         assert all(_sha((folder/path).read_bytes()) == digest for path, digest in receipt["files"].items())
         assert (folder/"karakter-jale.glb").read_bytes().startswith(b"glTF")
@@ -394,6 +396,14 @@ def test_approved_mcp_call_produces_native_only_selected_portrait(tmp_path):
         assert [x["id"] for x in imported["characters"]] == ["jale"]
         assert imported["manifest_sha256"] == _sha((package/"manifest.json").read_bytes())
         assert (standalone/"project.godot").is_file()
+        import subprocess
+        test_viewer = Path(__file__).with_name("verify_story_face_craft_godot.gd")
+        runtime = subprocess.run(
+            [ENGINE, "--headless", "--path", str(standalone), "--script", str(test_viewer), "--", "jale"],
+            capture_output=True, text=True, timeout=30,
+        )
+        assert runtime.returncode == 0 and "AURA_GODOT_FACE_CRAFT_OK" in runtime.stdout, (
+            runtime.stdout + runtime.stderr)
 
 
 def _native_blocker(tmp_path, provider):

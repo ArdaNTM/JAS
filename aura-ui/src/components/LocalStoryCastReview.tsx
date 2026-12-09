@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import {
   STORY_ACTOR_DIMENSIONS, LEGACY_STORY_CAST_SIZE, parseStoryCastCount, STORY_CAST_TEXT_LIMITS, STORY_BRIEF_LIMIT,
@@ -9,6 +9,7 @@ import {
 import { STORY_CAST_BATCH, STORY_LIMIT } from "../spatial/storyCostumeDraft";
 import "./localStoryCastReview.css";
 
+const LocalStoryProjectReview = lazy(() => import("./LocalStoryProjectReview"));
 const panelTitle = "Öykü ve karakter kadrosu";
 const measures = Object.entries(STORY_ACTOR_DIMENSIONS) as [keyof typeof STORY_ACTOR_DIMENSIONS, typeof STORY_ACTOR_DIMENSIONS[keyof typeof STORY_ACTOR_DIMENSIONS]][];
 const length = STORY_CAST_TEXT_LIMITS;
@@ -20,13 +21,23 @@ type Draft = Readonly<{ current: StoryCast; original: StoryCast }>;
 export default function LocalStoryCastReview({ blocked = false }: { blocked?: boolean }) {
   const available = useContext(DrawerImageVisibility) && !blocked;
   const [open, setOpen] = useState(false);
+  const [projectOpen, setProjectOpen] = useState(false);
+  useEffect(() => { if (!available || !open) setProjectOpen(false); }, [available, open]);
   useEffect(() => { if (!available) setOpen(false); }, [available]);
   return <section className="astral-card story-cast-card" aria-label={panelTitle}>
     <h3>{panelTitle}</h3>
     <p>Türkçe kurgu başlangıcını hazırla. Yerel modelin önerdiği kadroyu ve mekânları Blender’dan önce düzenle.</p>
     <button className="astral-pill" type="button" disabled={!available} aria-expanded={available && open}
       onClick={() => setOpen(value => !value)}>{open ? "Öykü taslağını kapat" : "Öykü taslağını aç"}</button>
-    {available && open && <CastStudio />}
+    {available && open && <>
+      <CastStudio />
+      <details onToggle={event => setProjectOpen(event.currentTarget.open)}>
+        <summary>Çok paketli proje kadrosunu incele</summary>
+        {projectOpen && <Suspense fallback={<p role="status">Yerel inceleme açılıyor…</p>}>
+          <LocalStoryProjectReview />
+        </Suspense>}
+      </details>
+    </>}
   </section>;
 }
 

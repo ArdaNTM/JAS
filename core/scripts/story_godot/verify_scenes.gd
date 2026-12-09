@@ -40,7 +40,14 @@ func verify_character(row: Dictionary) -> bool:
             player = node
         if node is MeshInstance3D and node.get_meta("extras", {}).get("aura_portrait_part") == "face":
             face = node
-    var valid := skeleton != null and player != null and face != null and face.get_blend_shape_count() == 1
+    var crafted:bool=row.get("face_craft","")=="ten-mimik-1"
+    var valid := (skeleton != null and player != null and face != null
+                  and face.get_blend_shape_count() == (3 if crafted else 1))
+    if valid and crafted:
+        var paint:=face.get_surface_override_material(0) as StandardMaterial3D
+        valid=(paint!=null and paint.vertex_color_use_as_albedo
+               and face.mesh.get_blend_shape_name(1)=="Yanak kaldırma"
+               and face.mesh.get_blend_shape_name(2)=="Çene gerilimi")
     if valid:
         for clip in row["clips"]:
             valid = valid and player.has_animation(clip)
