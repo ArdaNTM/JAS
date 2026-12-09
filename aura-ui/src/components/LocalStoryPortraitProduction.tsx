@@ -1,12 +1,22 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useId,useRef,useState} from "react";
 import LocalPortraitCopyCheck from "./LocalPortraitCopyCheck";
 import {
   attachPortraitReview,readCompletedPortraitProduction,makePortraitProductionSelection,readPortraitProductionReview,requestPortraitProductionReview,
   runApprovedPortraitProduction,validPortraitApprovalId,validPortraitOutputName,
+  PORTRAIT_PRODUCTION_OPTIONS,PORTRAIT_PRODUCTION_OPTION_LABELS,
   type ExactPortraitApprovalStatus,type PortraitProductionProof,type PortraitProductionReview,type PortraitProductionSelection,
+  type PortraitProductionChoice,type PortraitProductionOption,
 } from "../spatial/storyPortraitProduction";
 
-type Props=Readonly<{source:ArrayBuffer;plan:ArrayBuffer;storySha:string;planSha:string;actor:string;label:string}>;
+type Props=Readonly<{source:ArrayBuffer;plan:ArrayBuffer;storySha:string;planSha:string;actor:string;label:string;
+  initialOptions:PortraitProductionChoice}>;
+const optionNotes:Readonly<Record<PortraitProductionOption,string>>={
+  iris:"İrise renk ve yüzey ayrıntıları ekler.",
+  bakis:"Düzenlenebilir yatay bakış denetimi ekler.",
+  kas:"Tek başına temel düzenlenebilir kaşları kullanır. Yüz işçiliği de seçilirse kaşlar o yüze uyarlanır.",
+  "goz-acikligi":"Gözleri ayrı ayrı daha açık veya kısık ayarlamayı sağlar.",
+  yuz:"Daha ayrıntılı yüz biçimi ve malzeme işçiliği ekler.",
+};
 const approvalDetails:Readonly<Record<ExactPortraitApprovalStatus,string>>={
   bekliyor:"Yetkili inceleme bekleniyor.",onayli:"Ayrı yetkili onayı doğrulandı.",
   reddedildi:"Yetkili inceleme isteği reddetti.",suresi_doldu:"Bu inceleme onayının süresi doldu.",
@@ -25,8 +35,12 @@ export default function LocalStoryPortraitProduction(props:Props){
     {expanded&&<ProductionEditor {...props}/>}
   </section>;
 }
-function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
+function ProductionEditor({source,plan,storySha,planSha,actor,label,initialOptions}:Props){
   const [job,setJob]=useState("");
+  const [mode,setMode]=useState<"explicit"|"legacy">("explicit");
+  const [options,setOptions]=useState<PortraitProductionChoice>(initialOptions);
+  const modeName=useId(), optionHelp=useId();
+  const firstMode=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");
   const [selection,setSelection]=useState<PortraitProductionSelection|null>(null);
@@ -55,7 +69,7 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
     const version=revision.current;
     setBusy("Seçilen üretim izleri hesaplanıyor…");
     try{
-      const next=await makePortraitProductionSelection(source,plan,storySha,planSha,actor,job);
+      const next=await makePortraitProductionSelection(source,plan,storySha,planSha,actor,job,mode==="explicit"?options:undefined);
       if(version===revision.current)setSelection(next);
     }catch(reason){if(version===revision.current)setError(failure(reason));}
     finally{if(version===revision.current)setBusy("");}
@@ -102,9 +116,38 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
     finally{if(version===revision.current){setBusy("");ongoing.current=null;}}
   }
 
+  function editOptions() {
+    invalidate();
+    // The enabled control is available on the following paint; never leave
+    // focus on the edit button that was removed with the staged selection.
+    requestAnimationFrame(()=>firstMode.current?.focus());
+  }
+
   return <div className="story-passage-editor">
-    <p>{label} seçili. Sabit tarif, bu portreye yüz işçiliği ve ifade kontrolleri ekler. Ayrı seçenek dosyalarını kullanmaz.
+    <p>{label} seçili. Bu ayarlar yalnız bu yerel üretim isteğine aittir; portre taslağına yazılmaz.
       Veri bu cihazdaki AURA çekirdeğine gider; internete veya başka bir hesaba gönderilmez.</p>
+    <fieldset className="aura-portrait-fields" disabled={Boolean(busy)||Boolean(selection)}>
+      <legend>Üretim tarifi</legend>
+      <label><input type="radio" ref={firstMode} name={modeName} checked={mode==="explicit"}
+        onChange={()=>setMode("explicit")}/> Ayrıntıları tek tek seç</label>
+      <label><input type="radio" name={modeName} checked={mode==="legacy"}
+        onChange={()=>setMode("legacy")}/> Önceki sabit tarifi kullan</label>
+      {mode==="legacy"&&<p>Önceki sabit tarif yüz işçiliği ve ifade kontrolleri ekler. Bağlamak istediğin incelemenin
+        bu tarif, aynı yerel üretici sürümü, aynı dosyalar, karakter ve çıktı adıyla açılmış olması gerekir.</p>}
+    </fieldset>
+    {mode==="explicit"&&<fieldset className="aura-portrait-fields" disabled={Boolean(busy)||Boolean(selection)}
+      aria-describedby={optionHelp}>
+      <legend>Bu portre için üretim ayrıntıları</legend>
+      <p id={optionHelp}>Başlangıçta yalnız seçili karakterin taslağındaki ayrıntılar işaretli. Hiçbiri seçilmezse temel portre üretilir.</p>
+      {PORTRAIT_PRODUCTION_OPTIONS.map(option=><div key={option}>
+        <label><input type="checkbox" checked={options.includes(option)} aria-describedby={`${optionHelp}-${option}`}
+          onChange={event=>{
+            const checked=event.currentTarget.checked;
+            setOptions(current=>PORTRAIT_PRODUCTION_OPTIONS.filter(value=>value===option?checked:current.includes(value)));
+          }}/> {PORTRAIT_PRODUCTION_OPTION_LABELS[option]}</label>
+        <p id={`${optionHelp}-${option}`}>{optionNotes[option]}</p>
+      </div>)}
+    </fieldset>}
     <label className="aura-stage-field">Yerel çıktı klasörünün kısa adı
       <input type="text" autoComplete="off" maxLength={48} value={job} disabled={Boolean(busy)}
         aria-invalid={Boolean(job)&&!validPortraitOutputName(job)}
@@ -119,7 +162,10 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
         <dt>Yerel çıktı adı</dt><dd>{selection.job}</dd>
         <dt>Tam öykü izi (SHA-256)</dt><dd><code>{selection.storySha}</code></dd>
         <dt>Yalnız seçili portre izi (SHA-256)</dt><dd><code>{selection.portraitSha}</code></dd>
+        <dt>İncelemeye bağlanan üretim ayrıntıları</dt><dd><ChoiceSummary options={selection.options}/></dd>
       </dl>
+      <button type="button" className="astral-pill" disabled={Boolean(busy)}
+        onClick={editOptions}>Üretim ayrıntılarını değiştir</button>
       {!review&&<>
         <button type="button" className="astral-pill" disabled={Boolean(busy)}
           onClick={()=>void act("review")}>Ayrı yetkili inceleme iste</button>
@@ -157,11 +203,19 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
       <h6>Düzenlenebilir yerel paket hazır</h6>
       <p>{restoredProof?`${job} adlı mevcut yerel paket tekrar doğrulandı; yeni üretim yapılmadı.`
         :`Yetkili çalışanın ayarladığı yerel dizinde ${job} adlı yeni paket oluşturuldu.`} Varlıklar tarayıcıdan sunulmaz.</p>
-      <dl className="aura-stage-receipt"><dt>Paket bildirimi izi</dt><dd><code>{proof.manifest}</code></dd></dl>
+      <dl className="aura-stage-receipt"><dt>Paket bildirimi izi</dt><dd><code>{proof.manifest}</code></dd>
+        <dt>Makbuzdaki üretim ayrıntıları</dt><dd><ChoiceSummary options={proof.options}/></dd>
+      </dl>
       <ul>{[...proof.files.keys()].map(name=><li key={name}><code>{name}</code></li>)}</ul>
       <LocalPortraitCopyCheck key={proof.manifest} proof={proof}/>
     </section>}
     {busy&&<p role="status">{busy}</p>}
     {error&&<p role="alert">{error}</p>}
   </div>;
+}
+
+function ChoiceSummary({options}:{options?:PortraitProductionChoice}) {
+  if(options===undefined)return <>Önceki sabit üretim tarifi</>;
+  if(!options.length)return <>Temel portre, ek ayrıntı yok</>;
+  return <>{options.map(option=>PORTRAIT_PRODUCTION_OPTION_LABELS[option]).join(", ")}</>;
 }

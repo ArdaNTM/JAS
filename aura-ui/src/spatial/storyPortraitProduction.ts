@@ -14,12 +14,53 @@ type Row = Record<string, unknown>;
 export type ExactPortraitApprovalStatus =
   "bekliyor"|"onayli"|"reddedildi"|"suresi_doldu"|"kullanildi"|"geri_alindi";
 
+export const PORTRAIT_PRODUCTION_OPTIONS=Object.freeze(["iris","bakis","kas","goz-acikligi","yuz"] as const);
+export type PortraitProductionOption=typeof PORTRAIT_PRODUCTION_OPTIONS[number];
+export type PortraitProductionChoice=readonly PortraitProductionOption[];
+
+export const PORTRAIT_PRODUCTION_OPTION_LABELS:Readonly<Record<PortraitProductionOption,string>>=Object.freeze({
+  iris:"Ayrıntılı iris",bakis:"Yatay bakış",kas:"Kaş mimikleri","goz-acikligi":"Göz açıklığı",yuz:"Yüz işçiliği",
+});
+
+export type AuthoringPortraitOptions=Readonly<{
+  irisActors:readonly string[];gazeActors:readonly string[];browActors:readonly string[];
+  lidActors:readonly string[];faceActors:readonly string[];
+}>;
+
+const AUTHORING_ROSTER:Readonly<Record<PortraitProductionOption,keyof AuthoringPortraitOptions>>={
+  iris:"irisActors",bakis:"gazeActors",kas:"browActors","goz-acikligi":"lidActors",yuz:"faceActors",
+};
+
+export function authoringPortraitOptions(actor:string,options:AuthoringPortraitOptions):PortraitProductionChoice {
+  return Object.freeze(PORTRAIT_PRODUCTION_OPTIONS.filter(option=>options[AUTHORING_ROSTER[option]].includes(actor)));
+}
+
+/** Wire receipts are canonical, never silently normalized. UI order is canonical before calling this boundary. */
+function exactOptions(value:unknown):PortraitProductionChoice {
+  if (!Array.isArray(value)||value.length>PORTRAIT_PRODUCTION_OPTIONS.length) {
+    throw Error("Üretim ayrıntıları sabit bir seçenek listesi olmalı.");
+  }
+  let previous=-1;
+  for (const option of value) {
+    const index=PORTRAIT_PRODUCTION_OPTIONS.findIndex(supported=>supported===option);
+    if (index<=previous) throw Error("Üretim ayrıntıları geçerli ve tekil seçeneklerden beklenen sırayla oluşmalı.");
+    previous=index;
+  }
+  return Object.freeze([...value] as PortraitProductionOption[]);
+}
+
+function optionsMatch(value:unknown,expected:PortraitProductionChoice) {
+  return Array.isArray(value)&&value.length===expected.length&&expected.every((option,index)=>value[index]===option);
+}
+
 export type PortraitProductionSelection = Readonly<{
   storySha: string; portraitSha: string; actor: string; room: string; job: string;
-  body: Readonly<{oyku:string;oyku_izi:string;portre:string;portre_izi:string;karakter:string;cikti_adi:string}>;
+  options?:PortraitProductionChoice;
+  body: Readonly<{oyku:string;oyku_izi:string;portre:string;portre_izi:string;karakter:string;cikti_adi:string;
+    secenekler?:PortraitProductionChoice}>;
 }>;
 export type PortraitProductionProof = Readonly<{
-  manifest: string; preview: string; files: ReadonlyMap<string,string>;
+  manifest: string; preview: string; files: ReadonlyMap<string,string>; options?:PortraitProductionChoice;
 }>;
 export type PortraitProductionReview = Readonly<{ approval: string; selection: PortraitProductionSelection }>;
 
@@ -54,6 +95,7 @@ function base64(bytes:ArrayBuffer):string {
 
 export async function makePortraitProductionSelection(
   storyBytes:ArrayBuffer, reviewedPortrait:ArrayBuffer, expectedStory:string, expectedPlan:string, actor:string, job:string,
+  productionOptions?:PortraitProductionChoice,
 ):Promise<PortraitProductionSelection> {
   if (!safeId(actor) || !validPortraitOutputName(job)) {
     throw Error("Çıktı adı küçük Latin harfleriyle, rakam ve kısa çizgiyle yazılmalı.");
@@ -63,6 +105,7 @@ export async function makePortraitProductionSelection(
     || !HASH.test(expectedStory) || !HASH.test(expectedPlan)) {
     throw Error("Tam incelenmiş küçük öykü ve portre dosyaları gerekli.");
   }
+  const options=productionOptions===undefined?undefined:exactOptions(productionOptions);
   const storyCopy=storyBytes.slice(0), portraits=reviewedPortrait.slice(0);
   const localStory=readCostumeStory(storyCopy);
   const plan=decodePortraitPlan(portraits,localStory);
@@ -74,8 +117,9 @@ export async function makePortraitProductionSelection(
   const single=asciiBytes.encode(JSON.stringify({surum:2,portreler:[portrait]})+"\n").buffer;
   const [storySha,planSha,portraitSha]=await Promise.all([hash(storyCopy),hash(portraits),hash(single)]);
   if (storySha!==expectedStory || planSha!==expectedPlan) throw Error("Hazırlık sırasında incelenmiş kaynak değişti.");
-  return Object.freeze({storySha,portraitSha,actor,job,room:person.location,body:Object.freeze({
+  return Object.freeze({storySha,portraitSha,actor,job,room:person.location,...(options!==undefined?{options}:{}),body:Object.freeze({
     oyku:base64(storyCopy),oyku_izi:storySha,portre:base64(single),portre_izi:portraitSha,karakter:actor,cikti_adi:job,
+    ...(options!==undefined?{secenekler:options}:{}),
   })});
 }
 
@@ -121,11 +165,13 @@ async function guardedPost(path:"incele"|"durum"|"uret"|"makbuz",body:object,sig
 export async function requestPortraitProductionReview(selection:PortraitProductionSelection,signal:AbortSignal):Promise<PortraitProductionReview> {
   const received=record(await guardedPost("incele",selection.body,signal),
     ["durum","mesaj","onay_kimligi","inceleme"],"Yerel inceleme yanıtı beklenen biçimde değil.");
-  const checked=record(received.inceleme,["karakter","cikti_adi","oyku_izi","portre_izi"],"İnceleme tam seçimi içermiyor.");
+  const checked=record(received.inceleme,["karakter","cikti_adi","oyku_izi","portre_izi",
+    ...(selection.options!==undefined?["secenekler"]:[])],"İnceleme tam seçimi içermiyor.");
   const token=received.onay_kimligi;
   if (received.durum!=="onay_bekliyor" || typeof token!=="string" || !validPortraitApprovalId(token)
     || checked.karakter!==selection.actor || checked.cikti_adi!==selection.job
-    || checked.oyku_izi!==selection.storySha || checked.portre_izi!==selection.portraitSha) {
+    || checked.oyku_izi!==selection.storySha || checked.portre_izi!==selection.portraitSha
+    || (selection.options!==undefined&&!optionsMatch(checked.secenekler,selection.options))) {
     throw Error("Yetkili inceleme kimliği bu seçimin tam izleriyle eşleşmiyor.");
   }
   return attachPortraitReview(selection,token);
@@ -155,7 +201,8 @@ async function checkedProof(path:"uret"|"makbuz",review:PortraitProductionReview
   const received=record(await guardedPost(path,{...selection.body,onay_kimligi:approval},signal),
     ["durum","mesaj","makbuz"],"Yerel üretim makbuzu alınamadı.");
   const proof=record(received.makbuz,["recipe","actor","job","destination","story_sha256","portrait_sha256",
-    "preview_sha256","manifest_sha256","files","portrait_files"],"Yerel üretim makbuzu beklenen biçimde değil.");
+    "preview_sha256","manifest_sha256","files","portrait_files",
+    ...(selection.options!==undefined?["options"]:[])],"Yerel üretim makbuzu beklenen biçimde değil.");
   const assets=[`karakter-${selection.actor}.blend`,`karakter-${selection.actor}.glb`];
   const owned=[...assets,`mekan-${selection.room}.blend`,`mekan-${selection.room}.glb`,"manifest.json"];
   const files=record(proof.files,owned,"Makbuz beklenen tek yüz ve mekân dosyalarını içermiyor.");
@@ -166,10 +213,12 @@ async function checkedProof(path:"uret"|"makbuz",review:PortraitProductionReview
     || typeof proof.manifest_sha256!=="string" || proof.manifest_sha256!==files["manifest.json"]
     || !Array.isArray(proof.portrait_files) || proof.portrait_files.length!==assets.length
     || !assets.every((name,index)=>proof.portrait_files[index]===name)
-    || !owned.every(key=>typeof files[key]==="string" && HASH.test(files[key]))) {
+    || !owned.every(key=>typeof files[key]==="string" && HASH.test(files[key]))
+    || (selection.options!==undefined&&!optionsMatch(proof.options,selection.options))) {
     throw Error("Üretim makbuzu bu karakter, bağlı mekân veya onaylı seçimle eşleşmiyor.");
   }
-  return {manifest:proof.manifest_sha256,preview:proof.preview_sha256,files:new Map(owned.map(key=>[key,files[key] as string]))};
+  return {manifest:proof.manifest_sha256,preview:proof.preview_sha256,files:new Map(owned.map(key=>[key,files[key] as string])),
+    ...(selection.options!==undefined?{options:selection.options}:{})};
 }
 
 export type PortraitCopyResult=Readonly<{name:string;state:"aynı"|"farklı"|"seçilmedi"}>;
