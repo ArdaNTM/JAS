@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T07:07:55.455328+00:00",
-  "git_commit": "ca9563925bb839671de2aaa8744ae7332434a836",
+  "generated_at": "2026-12-10T07:37:04.582763+00:00",
+  "git_commit": "90434b7901bbdcadba25478276f717de04a7ac8b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9eef491852fb778afadbaa0f108a15d85dedcb93e8054de52e90428eec62aa62",
+  "release_digest": "sha256:5ad95ab5679a89dd437583b298dd288b4d1e181cb15eb64215715be7225213c2",
   "file_count": 1282,
   "files": [
     {
@@ -186,7 +186,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "9e463dace6aecde4d68a482680f3d430a7d7d8bf21837b003945b87773b60803"
+      "sha256": "c4ad9e4d39a6264c49909a202c68929b56ab7ef40ed533bf1d6b5e745344a01d"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -250,7 +250,7 @@
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
-      "sha256": "6a15e8e78a7548c08beadf264b665a71c9c0e8e962a01e3515a607b3fff6c21e"
+      "sha256": "e124978d0b393e6136668e91384b837c31270bac79e19a566c1bc305542dbe2e"
     },
     {
       "path": "aura-ui/src/automation/diskWarning.ts",
@@ -2246,7 +2246,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "e0d32bd7ddeec76c7814c2139197f1bef23cef23c63944951a85026961c409c3"
+      "sha256": "d271b098ef1c3970d9ae3c9ef89b2a502cf8b90830cfab79c3f5bb707a94bed4"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -2298,7 +2298,7 @@
     },
     {
       "path": "aura-ui/tests/browser/acoustic-targeted-interrupt.mjs",
-      "sha256": "4e21a14611a78aec03cdee73dfe189460a307d70472396ff49ef1415d1539c57"
+      "sha256": "5c0cb8eede599fe6275341cdc365da8724dd344cd4bab274d7450f28f67057c3"
     },
     {
       "path": "aura-ui/tests/browser/fixtures/live_voice_core.py",

@@ -159,7 +159,7 @@ export default function AuraJarvisBridge({
             // Retire only the still-open reply whose exact first clip
             // failed before scheduling. A valid ACK can release the next
             // clip before the first event arrives; don't cut that output.
-            if (outcome === "unavailable" && continuationDispatched) return;
+            if (continuationDispatched) return;
             if (outcome === "interrupted") {
               voiceContext?.abandon("cut");
               cancelTurn();
