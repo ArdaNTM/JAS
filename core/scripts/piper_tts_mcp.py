@@ -195,16 +195,23 @@ def _synthesis_worker_main() -> None:
     while raw := sys.stdin.buffer.readline(64_001):
         if len(raw) > 64_000 or not raw.endswith(b"\n"):
             return
+        ticket = None
         try:
             body = json.loads(raw)
             text = body.get("text")
             if not isinstance(text, str):
                 raise ValueError("Invalid voice request")
+            if "native_reply_ticket" in body:
+                supplied = body["native_reply_ticket"]
+                if not isinstance(supplied, str) or len(supplied) != 24 or any(ch not in "0123456789abcdef" for ch in supplied):
+                    raise ValueError("Invalid local reply ticket")
+                ticket = supplied
             result = synthesize(text)
         except Exception as exc:
-            send({"error": type(exc).__name__})
-        else:
-            send(result)
+            result = {"error": type(exc).__name__}
+        if ticket is not None:
+            result["native_reply_ticket"] = ticket
+        send(result)
 
 
 async def main() -> None:

@@ -186,6 +186,9 @@ def files_to_hash() -> list[Path]:
         ROOT / "core" / "tests" / "test_live_voice_turn_governor.py",
         # Protect the authenticated browser audio-order proof and stand-ins.
         ROOT / "aura-ui" / "scripts" / "verify-turkish-cockpit-candidate.mjs",
+        ROOT / "aura-ui/tests/browser/verified-piper-interrupted-flush.mjs",
+        ROOT / "core/tests/test_piper_interrupted_output_drain.py",
+        ROOT / "core/tests/fixtures/piper_worker_substitute.py",
         ROOT / "aura-ui" / "scripts" / "verify-astral-quiet-capture.mjs",
         ROOT / "aura-ui" / "tests" / "astral-utility-placement.test.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "verified-piper-foreground-cockpit.mjs",

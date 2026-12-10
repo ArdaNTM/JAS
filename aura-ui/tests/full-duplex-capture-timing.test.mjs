@@ -57,8 +57,8 @@ test("real full-duplex panel renders only accepted current-session timing with T
     assert.doesNotMatch(render(false, null, playback), /Son ses parçasının tarayıcıdaki hazırlık süreleri/);
     assert.doesNotMatch(render(true, null), /Son ses parçasının tarayıcıdaki hazırlık süreleri/);
     const hook = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
-    assert.match(hook, /playbackEpoch\.current \+= 1;\s*replyContextClaims\.current\.clear\(reason\);\s*speechRequests\.current\.clear\(\);[\s\S]*?keyedReplyPlayback\.current\.clear\(\);\s*setBrowserAudioScheduling\(null\)/);
-    assert.match(hook, /playback\.enqueue\(audio, timing => \{\s*if \(!isCurrent\(\)\) return;\s*actuallyScheduled = true;\s*forgetSchedule\(\);\s*setBrowserAudioScheduling\(timing\)/);
+    assert.match(hook, /playbackEpoch\.current \+= 1;\s*replyContextClaims\.current\.clear\(reason\);\s*replyTickets\.current\.clear\(\);\s*setBrowserAudioScheduling\(null\)/);
+    assert.match(hook, /playback\.enqueue\(audio, timing => \{\s*if \(!isCurrent\(\) \|\| !replyTickets\.current\.schedule\(ticket\)\) return;\s*actuallyScheduled = true;\s*measurement\?\.observeClip\?\.\("audio-graph"\);\s*setBrowserAudioScheduling\(timing\)/);
     assert.equal([...hook.matchAll(/if \(actuallyScheduled\) acousticEchoUntil\.current = performance\.now\(\) \+ 450;/gu)].length, 2,
       "normal and failed queue settle apply an echo tail only to genuinely scheduled audio");
   } finally { await server.close(); }

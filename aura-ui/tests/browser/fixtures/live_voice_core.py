@@ -131,6 +131,7 @@ class Observation:
         self.endpoint_signals = {"wake": 0, "ambient": 0, "whole": 0, "split": 0, "reset": 0}
         self.capture_warm_started = 0
         self.capture_warm_stopped = asyncio.Event()
+        self.trace_catalog_refused = False
         self.pending_catalog_hold = False
         self.pending_catalog_entered = asyncio.Event()
         self.pending_catalog_disconnected = asyncio.Event()
@@ -263,7 +264,9 @@ def daemon(evidence: Observation) -> FastAPI:
         # A local installed tag is replaced once. Never infer with it or
         # believe the previous verify result still applies.
         drift = os.getenv("AURA_BROWSER_TEST_STABLE_CATALOG") != "1" and len(evidence.catalog) == 4
-        digest = "ae" * 32 if drift else DIGEST
+        trace_refusal = evidence.trace_catalog_refused
+        evidence.trace_catalog_refused = False
+        digest = "ae" * 32 if drift or trace_refusal else DIGEST
         return {"models": [{"name": MODEL, "model": MODEL, "size": 20_000, "digest": digest,
                             "details": {"format": "gguf"}}]}
 
@@ -587,15 +590,47 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     app.include_router(event_router)
     app.include_router(speech_router)
 
+    def is_held_interim_body(body: bytes) -> bool:
+        # Match the exact single NDJSON delta, not its byte serialization:
+        # negotiated first-phase metadata may occupy the same interim row.
+        # An atomic write containing delta plus terminal is not this fixture.
+        if not body.endswith(b"\n"):
+            return False
+        def unique_record(pairs):
+            record = dict(pairs)
+            if len(record) != len(pairs):
+                raise ValueError("duplicate interim fixture key")
+            return record
+
+        try:
+            row = json.loads(body, object_pairs_hook=unique_record)
+        except (ValueError, UnicodeDecodeError):
+            return False
+        if not isinstance(row, dict) or row.get("delta") != _STALLED_INTERIM_TEXT:
+            return False
+        if set(row) == {"delta"}:
+            return True
+        if set(row) != {"delta", "voice_phase"} or not isinstance(row["voice_phase"], dict):
+            return False
+        phase = row["voice_phase"]
+        expected = {"v", "admission_ms", "provider_to_first_text_ms"}
+        return (set(phase) in (expected, expected | {"model_check_ms"}) and phase["v"] == 1
+                and all(type(value) is int and 0 <= value <= 60_000 for value in phase.values())
+                and (phase.get("model_check_ms", 0) <= phase["admission_ms"]))
+
     class HeldTerminalWriter(application_api._RetiringVoiceResponse):
         async def stream_response(self, send):
+            held_exact_interim = False
+
             async def hold(message):
+                nonlocal held_exact_interim
                 if (message["type"] == "http.response.body" and b'"delta": "Teras"' in message.get("body", b"")
                     and b'"voice_terminal": 1' in message["body"]):
                     evidence.stalled_client_write.set()
                     await asyncio.wait_for(evidence.stalled_client_release.wait(), 6)
-                if (message["type"] == "http.response.body" and
-                        json.dumps({"delta":_STALLED_INTERIM_TEXT},ensure_ascii=False).encode() in message.get("body", b"")):
+                if (not held_exact_interim and message["type"] == "http.response.body"
+                        and is_held_interim_body(message.get("body", b""))):
+                    held_exact_interim = True
                     evidence.interim_writer_offered += 1
                     try:
                         # The outer production writer must preempt this. A
@@ -718,6 +753,13 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
                 assert action == "release" and evidence.active_close_entered.is_set()
                 evidence.active_close_release.set()
             return {"observed": True}
+
+    if os.getenv("AURA_BROWSER_TEST_ACOUSTIC_TRACE") == "1":
+        @app.post("/api/browser-test/refuse-next-trace-catalog")
+        async def refuse_next_trace_catalog(principal=Depends(authenticated_principal)):
+            assert principal == "local_owner" and not evidence.trace_catalog_refused
+            evidence.trace_catalog_refused = True
+            return {"refuse_next": True}
 
     @app.post("/api/browser-test/hold-recognizer-setup")
     async def hold_recognizer_setup(principal=Depends(authenticated_principal)):
@@ -931,6 +973,55 @@ async def piper_priority_fixture(app, evidence: Observation, stack: AsyncExitSta
         return {"held": not release.exists()}
 
 
+async def piper_output_flush_fixture(app, evidence: Observation, stack: AsyncExitStack) -> None:
+    """Owned stand-in exercises the same local speaker tool/MCP cut boundary."""
+    from mcp.client.stdio import StdioServerParameters
+    from aura_core.mcp.connection import MCPConnection
+    root = Path(__file__).resolve().parents[4]
+    fixture = root / "core/tests/fixtures"
+    sys.path.insert(0, str(fixture))
+    from piper_fixture_gateway import fixture_gateway
+
+    workspace = Path(stack.enter_context(TemporaryDirectory(prefix="aura-piper-output-flush-")))
+    trace = workspace / "worker-trace"
+    gate = workspace / "release-retired-reply"
+    connection = MCPConnection(read_timeout_seconds=6, cancel_active_calls=True)
+    await connection.connect_stdio(StdioServerParameters(
+        command=sys.executable, args=["-u", str(fixture / "piper_worker_substitute.py"), "mcp",
+                                      str(workspace / "unused-block")],
+        env={"PYTHONPATH": str(root / "core/src"), "PYTHONDONTWRITEBYTECODE": "1",
+             "PIPER_STANDIN_RECOVER_WARM": "1", "PIPER_STANDIN_BOOT": "1",
+             "PIPER_STANDIN_PREPARE_LOG": str(trace), "PIPER_STANDIN_FLUSH_GATE": str(gate),
+             "PIPER_STANDIN_FLUSH_TEXT": _REMOTE_CUT_TEXT,
+             "PIPER_STANDIN_RELEASE_ON_FLUSH_CANCEL": str(gate),
+             "PIPER_STANDIN_DELAY_RECOVERY_SECONDS": ".34"},
+    ))
+    stack.push_async_callback(connection.close)
+    registry, _, authorized = fixture_gateway(connection)
+    app.state.kernel = SimpleNamespace(provider_registry=registry)
+    returned = []
+
+    class GateSynthesis:
+        async def synthesize(self, text, *, session_id):
+            audio = await authorized.synthesize(text, session_id=session_id)
+            returned.append(audio["pid"])
+            evidence.synthesized.append(text)
+            return audio
+
+    app.state.speech_session_manager._synthesizer = GateSynthesis()
+
+    @app.get("/api/browser-test/piper-output-flush")
+    async def observe_piper_output_flush(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        rows = [json.loads(row) for row in trace.read_text().splitlines(keepends=True)
+                if row.endswith("\n")] if trace.exists() else []
+        # Process identities are synthetic child handles in this fixture only.
+        return {"prefix": [r["pid"] for r in rows if r["kind"] == "reply-prefix"],
+                "finished": [r["pid"] for r in rows if r["kind"] == "reply-finished"],
+                "spawned": [r["pid"] for r in rows if r["kind"] == "spawn"],
+                "played_candidates": list(returned)}
+
+
 async def run():
     token = os.environ["AURA_API_BEARER_TOKEN"]
     assert token.startswith("synthetic-browser-") and len(token) >= 32
@@ -945,6 +1036,8 @@ async def run():
         voice_app = core(provider, evidence, token)
         if os.getenv("AURA_BROWSER_TEST_PIPER_PRIORITY") == "1":
             await piper_priority_fixture(voice_app, evidence, stack)
+        if os.getenv("AURA_BROWSER_TEST_PIPER_OUTPUT_FLUSH") == "1":
+            await piper_output_flush_fixture(voice_app, evidence, stack)
         bridge = voice_app.state.voice_fixture_bridge
         await bridge.start()
         stack.push_async_callback(bridge.stop)

@@ -26,6 +26,8 @@ async function verify(negotiated, mode="interrupt") {
   const testFirstSynthesisFailure = mode.startsWith("first-synthesis-");
   const testAcknowledgedAudioFailure = mode.startsWith("acknowledged-audio-");
   const testMissingReady = mode.startsWith("missing-ready-");
+  const testOutputLoss = mode.startsWith("output-loss-");
+  const testOutputLossWithContinuation = mode === "output-loss-continuation";
   const testExactRemoteRetirement = mode.startsWith("remote-ack-cut-");
   const testRemoteWithContinuation = mode === "remote-ack-cut-continuation";
   const testMissingWithContinuation = mode === "missing-ready-continuation";
@@ -46,7 +48,10 @@ async function verify(negotiated, mode="interrupt") {
   const testHandoff = mode === "ack-handoff" || testRejectQueued;
   const firstAckRelease = Promise.withResolvers();
   const testVoiceLimit = mode === "limit";
-  const testContext = mode === "context";
+  const testFallbackTarget = mode.startsWith("fallback-target");
+  const fallBackFault = mode.slice("fallback-target-".length);
+  const releaseFallbackAck = Promise.withResolvers();
+  const testContext = mode === "context" || testFallbackTarget;
   const testWarmOutput = mode === "warm";
   const testPlaybackWake = mode === "playback-wake";
   const playbackWakeReceived = Promise.withResolvers();
@@ -66,7 +71,7 @@ async function verify(negotiated, mode="interrupt") {
   const firstUtterance = testAcknowledgment ? "Olur." : "Hayır.";
   const explanation = testAcknowledgment ? "Önce kısa bir örnekle başlayalım." : "O koşulda farklı çalışır.";
   let releaseBoundary, releaseContinuation;
-  const proxy = testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure || testMissingReady || testExactRemoteRetirement || testManualQuietCut ? createServer((incoming, outgoing) => {
+  const proxy = testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure || testMissingReady || testExactRemoteRetirement || testManualQuietCut || testOutputLoss ? createServer((incoming, outgoing) => {
     if (incoming.url === "/api/assistant/respond/stream") {
       incoming.resume();
       handshakeCount++;
@@ -75,7 +80,7 @@ async function verify(negotiated, mode="interrupt") {
       });
       if (handshakeCount === 1) outgoing.on("close", () => { browserClosed = !outgoing.writableEnded; });
       const emit = delta => outgoing.write(JSON.stringify({ delta }) + "\n");
-      if (testFirstSynthesisFailure || testAcknowledgedAudioFailure || testMissingReady || testExactRemoteRetirement || testManualQuietCut) {
+      if (testFirstSynthesisFailure || testAcknowledgedAudioFailure || testMissingReady || testExactRemoteRetirement || testManualQuietCut || testOutputLoss) {
         const terminal = () => outgoing.end(JSON.stringify({
           done:true, model:"fixture", finish_reason:"stop", voice_terminal:1,
         }) + "\n");
@@ -117,7 +122,7 @@ async function verify(negotiated, mode="interrupt") {
     }
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput || testRejectQueued,
-      realWavDecode:testAcknowledgedAudioFailure || testSignal || testHandoff || testClock || testExactLead || testAcknowledgment,
+      realWavDecode:testOutputLoss || testAcknowledgedAudioFailure || testSignal || testHandoff || testClock || testExactLead || testAcknowledgment,
       observeGraph:testGraphOnset,
       offlineTimeline:testClock ? (actualClockHandoff ? "clocked" : "legacy") : testExactLead ? "legacy" : undefined});
     const page = await context.newPage();
@@ -181,7 +186,7 @@ async function verify(negotiated, mode="interrupt") {
         responseTurns.push(body.message);
         responseTimes.push(performance.now());
         contexts.push(body.history);
-        if (testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure || testMissingReady || testExactRemoteRetirement || testManualQuietCut) {
+        if (testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure || testMissingReady || testExactRemoteRetirement || testManualQuietCut || testOutputLoss) {
           assert.equal(await req.headerValue("x-aura-voice-terminal"), "1");
           return route.continue();
         }
@@ -219,6 +224,10 @@ async function verify(negotiated, mode="interrupt") {
           const wrong = await firstAckRelease.promise;
           return route.fulfill({ json: { session_id:session,
             speech_request_id:wrong ? "delayed-wrong-correlation" : request.speech_request_id } }).catch(() => undefined);
+        }
+        if (fallBackFault === "wrong-ack" && speeches.length === 2) {
+          await releaseFallbackAck.promise;
+          return route.fulfill({ json:{ session_id:"other-ack-session", speech_request_id:request.speech_request_id } });
         }
         return route.fulfill({ json: { session_id:session, speech_request_id:request.speech_request_id } });
       }
@@ -317,6 +326,61 @@ async function verify(negotiated, mode="interrupt") {
         ? "PASS manual quiet cut: active playback keeps the echo guard."
         : discardedEchoes > 1 ? "BASELINE manual quiet cut: no source played, immediate new address was discarded."
         : `PASS manual quiet cut: fresh address after ${Math.round(responseTimes[1]-checkpoint)} ms; no phantom echo.`);
+      return;
+    }
+    if (testOutputLoss) {
+      const firstAck = page.waitForResponse(r => r.url().endsWith("/api/speech/sessions/speak") && r.status() === 200);
+      await turn("İlk sesi hesaba kat.");
+      await (await firstAck).finished();
+      await wait(() => speeches.length === 1 && typeof held === "function", "held model requested first speech");
+      const wav = Buffer.from(makeCanonicalPcmWav(300, i => i % 2 ? 750 : -750)).toString("base64");
+      await ready(speeches[0], wav);
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      if (testOutputLossWithContinuation) {
+        releaseContinuation();
+        await wait(() => speeches.length === 2, "model already gave a valid independent continuation");
+      }
+      await page.evaluate(() => window.__voice.suspendOutput());
+      await page.waitForFunction(() => window.__voice.stoppedSources === 1);
+      const stock = process.argv.includes("--expect-old-output-loss");
+      if (stock || testOutputLossWithContinuation) {
+        await delay(400);
+        assert.equal(browserClosed, false, "still-open model after browser audio loss");
+        if (testOutputLossWithContinuation) {
+          await ready(speeches[1], wav);
+          await page.waitForFunction(() => window.__voice.sources === 2);
+          await finishLastPlaying();
+          assert.deepEqual(cuts, [], "local graph loss cannot target Core");
+          console.log("PASS browser output loss: independently issued continuation resumes after suspension.");
+        } else {
+          console.log("BASELINE browser output loss: stopped first graph leaves model open with no continuation.");
+        }
+        held();
+      } else {
+        await wait(() => browserClosed, "first graph loss retires held model before its synthetic terminal");
+        await page.getByText("İlk yanıt sesi oynatılamadı.", { exact:true }).first().waitFor();
+        await ready(speeches[0], wav);
+        assert.equal(await starts(), 1, "late duplicate can't revive the interrupted first source");
+        await delay(500);
+        await turn("Sonraki komut boş değil.");
+        await wait(() => speeches.length === 2, "fresh address in same capture after graph interruption");
+        assert.deepEqual(contexts, [[], []], "interrupted first graph cannot seed model history");
+        await ready(speeches[1], wav);
+        await page.waitForFunction(() => window.__voice.sources === 2);
+        await finishLastPlaying();
+        await delay(500);
+        await turn("Ses başlamadan dur.");
+        await wait(() => responseTurns.length === 3, "new valid turn reached model");
+        assert.deepEqual(contexts[2], [
+          { role:"user", content:"Sonraki komut boş değil." },
+          { role:"assistant", content:"Yeni sesli yanıt hazır." },
+        ], "recovered naturally ended audio is captured as exact history");
+        console.log("PASS browser output loss: exact failed first graph retires held model; next clean wake uses same capture.");
+      }
+      assert.equal(await page.evaluate(() => window.__voice.captures), 1);
+      assert.deepEqual(cuts, []);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
       return;
     }
     if (testExactRemoteRetirement) {
@@ -875,6 +939,67 @@ async function verify(negotiated, mode="interrupt") {
         : "PASS brief native answer: first yes/no scheduled before explanation; explanation once and ordered.");
       return;
     }
+    if (testFallbackTarget) {
+      releaseCut.resolve();
+      const cutLabel = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+      const stock = process.argv.includes("--expect-old-fallback-target");
+      await turn("Kesilecek tur.");
+      await wait(() => speeches.length === 2, "independent exact successor has already dispatched");
+      await ready(speeches[0], "YQ==");
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      await targetEvent(speeches[1], true); // another session cannot retire the successor
+      if (fallBackFault === "wrong-ack") {
+        releaseFallbackAck.resolve();
+        await page.getByText(/ses isteği kimliğini doğrulamadı/u).first().waitFor();
+      } else if (fallBackFault === "malformed-ready") {
+        await ready(speeches[1], "!");
+        await page.getByText(/ses verisi okunamadı/u).first().waitFor();
+      } else {
+        await targetEvent(speeches[1]); // current session actually retires it
+      }
+      assert.equal(await stops(), 0, "targeting only the successor leaves the predecessor playing");
+      await ready(speeches[1], "Yg==");
+      assert.equal(await starts(), 1, "late ready cannot revive the remotely retired successor");
+      await cutLabel.click();
+      await page.waitForFunction(() => window.__voice.stoppedSources === 1);
+      if (stock) {
+        await delay(250);
+        if (fallBackFault === "malformed-ready" && cuts.length) {
+          assert.equal(cuts[0].target_speech_request_id, speeches[1].speech_request_id);
+        } else {
+          assert.equal(cuts.length, 0, "stock loses correlation to the still-playing predecessor");
+        }
+        console.log(`BASELINE exact fallback: retired latest ticket hides an older live target (${fallBackFault}).`);
+      } else {
+        await wait(() => cuts.length === 1, "manual cut still targets the surviving exact playing ticket");
+        assert.equal(cuts[0].target_speech_request_id, speeches[0].speech_request_id);
+        console.log(`PASS exact fallback: retiring the newest clip preserves the actual preceding target (${fallBackFault}).`);
+      }
+      const cutsAfterManual = cuts.length;
+      await delay(510);
+      await turn("Yeni komut bağımsız.");
+      await wait(() => speeches.length === 3, "new addressed turn after explicit cut");
+      assert.deepEqual(contexts, [[],[]], "cut pieces cannot enter same-session model history");
+      await ready(speeches[2], "Yw==");
+      await page.waitForFunction(() => window.__voice.sources === 2);
+      await finishLastPlaying();
+      await delay(510);
+      await turn("Yanıt başlamadan kes.");
+      await wait(() => responseTurns.length === 3, "fresh waiting turn after a naturally ended survivor");
+      assert.deepEqual(contexts[2], [
+        { role:"user", content:"Yeni komut bağımsız." },
+        { role:"assistant", content:"Peki." },
+      ]);
+      await cutLabel.click();
+      await page.waitForFunction(() => window.__voice.aborts.includes("Yanıt başlamadan kes."));
+      releaseWaitingReply.resolve();
+      await delay(150);
+      assert.equal(cuts.length, cutsAfterManual, "naturally completed audio never becomes a fallback target");
+      assert.equal(await page.evaluate(() => window.__voice.captures), 1);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      return;
+    }
     if (testContext) {
       releaseCut.resolve();
       const cutLabel = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
@@ -1149,6 +1274,9 @@ if (process.argv.includes("--first-synthesis-failure-only") ||
     if (mode === "first-synthesis-after-start" && process.argv.includes("--expect-old-first-synthesis-error")) continue;
     await verify(true, mode);
   }
+} else if (process.argv.includes("--output-loss-only") || process.argv.includes("--expect-old-output-loss")) {
+  await verify(true, "output-loss-first");
+  await verify(true, "output-loss-continuation");
 } else if (process.argv.includes("--obsolete-cut-warning-only")) {
   await verify(true, "obsolete-cut-warning");
 } else if (process.argv.includes("--first-audio-samples-only")) {
@@ -1170,6 +1298,8 @@ if (process.argv.includes("--first-synthesis-failure-only") ||
   await verify(true, "clock-trim-cut");
 } else if (process.argv.includes("--pcm-signal-only")) {
   await verify(true, "pcm-signal");
+} else if (process.argv.includes("--fallback-target-only") || process.argv.includes("--expect-old-fallback-target")) {
+  for (const fault of ["remote-stop", "wrong-ack", "malformed-ready"]) await verify(true, `fallback-target-${fault}`);
 } else if (process.argv.includes("--completed-cut-only") || process.argv.includes("--expect-old-completed-cut")) {
   await verify(true, "context");
 } else if (process.argv.includes("--context-only")) {

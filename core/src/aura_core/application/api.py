@@ -56,6 +56,7 @@ from aura_core.application.persona_policy import PersonaPolicy
 from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
 from aura_core.application.live_voice_turn import LiveVoiceTurn, LiveVoiceTurnError, LiveVoiceTurnGovernor, TurnOutcome
 from aura_core.application.installed_voice_model import InstalledVoiceModel, reviewed_voice_http_client
+from aura_core.application.live_voice_first_phase import first_voice_core_phase
 from aura_core.application.live_voice_warmup import LiveVoiceWarmup, warm_local_ollama
 from aura_core.runtime.ollama_stage_timing import OllamaStageTiming
 from aura_core.application.live_voice_prompt import (
@@ -2158,6 +2159,11 @@ def create_api(
             committed_voice_terminal and http_request.headers.get("x-aura-voice-terminal-write") == "1"
         )
 
+        acoustic_phase_observation = (
+            acoustic_terminal_write and request.conversation_only
+            and http_request.headers.get("x-aura-voice-observation") == "1"
+        )
+
         async def response_stream():
             iterator = None
             async_iterator = None
@@ -2172,6 +2178,8 @@ def create_api(
             release_slot = None
             reviewed_http = None
             terminal_retirement: asyncio.Task[None] | None = None
+            first_phase_sent = False
+            first_phase_model_check_ms: float | None = None
 
             async def retire_provider() -> None:
                 nonlocal release_slot
@@ -2235,9 +2243,8 @@ def create_api(
                                 reviewed_http = reviewed_voice_http_client()
                                 verification_started = perf_counter()
                                 verified = await voice_model_profile.verify_installed(client=reviewed_http)
-                                governor.record_model_verification(
-                                    (perf_counter() - verification_started) * 1000, verified=verified,
-                                )
+                                first_phase_model_check_ms = (perf_counter() - verification_started) * 1000
+                                governor.record_model_verification(first_phase_model_check_ms, verified=verified)
                                 if not verified:
                                     raise LiveVoiceTurnError(TurnOutcome.MODEL_UNVERIFIED)
                     except TimeoutError:
@@ -2290,7 +2297,16 @@ def create_api(
                             raise ValueError("Inference response exceeded stream budget")
                         if turn is not None:
                             turn.visible_text(fragment)
-                        delta_line = json.dumps({"delta": fragment}, ensure_ascii=False) + "\n"
+                        delta_payload: dict[str, object] = {"delta": fragment}
+                        if acoustic_phase_observation and turn is not None and not first_phase_sent and fragment.strip():
+                            first_phase_sent = True
+                            phases = first_voice_core_phase(turn.offered_at, turn.provider_started_at,
+                                turn.first_text_at, first_phase_model_check_ms)
+                            if phases is not None:
+                                # Same response/first delta only. No added
+                                # yield, transport round trip or async span.
+                                delta_payload["voice_phase"] = phases
+                        delta_line = json.dumps(delta_payload, ensure_ascii=False) + "\n"
                         if not atomic:
                             # An undelivered acoustic fragment may otherwise
                             # hold the sole reviewed voice slot outside the

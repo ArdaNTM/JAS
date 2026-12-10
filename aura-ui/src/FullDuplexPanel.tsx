@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { getVoiceReadiness, type VoiceReadiness } from "./api/client";
-import DeferredVoiceDiagnostics, { DeferredLocalTtsBenchmark } from "./components/DeferredVoiceDiagnostics";
+import DeferredVoiceDiagnostics, { DeferredLocalTtsBenchmark, DeferredAcousticTurnTrace } from "./components/DeferredVoiceDiagnostics";
 import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
+import type { AcousticTurnTrace } from "./voice/acousticTurnTrace";
 import type { ConversationReplyTiming } from "./voice/conversationReplyTiming";
 import { acousticTimingReceipt, downloadAcousticTimingReceipt } from "./voice/acousticTimingReceipt";
 
@@ -26,8 +27,8 @@ function AcousticTimingReceiptButton({ timing }: { timing: ConversationReplyTimi
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false, replyTiming = null, outputEnabled = true, persistentCaptureStop = false }: {
-  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean; replyTiming?: ConversationReplyTiming | null; outputEnabled?: boolean; persistentCaptureStop?: boolean;
+export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false, replyTiming = null, turnTrace = null, outputEnabled = true, persistentCaptureStop = false }: {
+  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean; replyTiming?: ConversationReplyTiming | null; turnTrace?: AcousticTurnTrace | null; outputEnabled?: boolean; persistentCaptureStop?: boolean;
 }) {
   const [visionConsent, setVisionConsent] = useState(false);
   const [readiness, setReadiness] = useState<VoiceReadiness | null>(null);
@@ -243,6 +244,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
           <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez. Son sesli blok, 100 ms’lik ses paketlerinden belirlenir. Bu süre mikrofon ve hoparlör donanımını ölçmez.</p>
         </details>
       )}
+      {voice.conversationActive && turnTrace && <DeferredAcousticTurnTrace trace={turnTrace} />}
       {voice.active && voice.browserAudioScheduling && (
         <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
           <summary className="cursor-pointer">Son ses parçasının tarayıcıdaki hazırlık süreleri</summary>

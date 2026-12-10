@@ -71,7 +71,7 @@ test("manual continuous interruption keeps the microphone session and drops stal
   assert.match(controller, /data\.session_id !== id \|\| manualPlaybackBlocked\.current/);
   assert.match(controller, /playbackEpoch\.current === epoch && sessionIdRef\.current === id/);
   assert.match(controller, /event\.event === "SpeechAudioStop"[\s\S]*?if \(!sessionIdRef\.current \|\| data\.session_id !== sessionIdRef\.current\) return;[\s\S]*?if \(locallyAppliedInterrupts\.current\.has\(data\.interrupt_request_id, performance\.now\(\)\)\) return;\s*if \("target_speech_request_id" in data\)[\s\S]*?return;\s*\}\s*stopPlayer\(\)/);
-  assert.match(controller, /const target = scoped \? latestSpeechRequest\.current : null;[\s\S]*?stopPlayer\(\);[\s\S]*?if \(!id \|\| \(scoped && !target\)\) return;/);
+  assert.match(controller, /const target = scoped \? replyTickets\.current\.target\(id, performance\.now\(\)\) : null;[\s\S]*?stopPlayer\(\);[\s\S]*?if \(!id \|\| \(scoped && !target\)\) return;/);
   assert.match(app, /data-astral-voice-cut\s+onClick=\{event => cutWithAstralFocus\(\{source:event.currentTarget, trusted:event.isTrusted\}, \(\) => \{\s+void fullDuplex\.interruptAndListen\(\);/);
 });
 

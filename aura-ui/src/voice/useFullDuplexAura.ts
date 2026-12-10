@@ -1,8 +1,10 @@
+import type { AcousticClipObservation } from "./acousticTurnTrace";
 import { measuredWorkletMessageAge, type AcousticReplyCapture, type FirstReplyScheduleEvidence } from "./conversationReplyTiming";
 import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createReplyAudioDelivery, type ReplyAudioListener, type ReplyBeforeStartOutcome, type PendingVoiceClipRetirement } from "./replyAudioDelivery";
 import { createReplyContextClaims, type ReplyPlaybackCallback } from "./replyContextClaims";
+import { createReplyTicketLifecycle } from "./replyTicketLifecycle";
 import { createSpeechRequestTracker } from "./speechRequestTracker";
 import { createVoiceOutputGate } from "./voiceOutputGate";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
@@ -14,7 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getVoiceReadiness, respondAsAssistant } from "../api/client";
 import { ACOUSTIC_CAPTURE_DEADLINE_MS, checkedPcmBatch, checkedSinglePcm, orderedAcousticPcmTransport, pcmWireFrame, watchAcousticInput, type AcousticPcmFrame, type AcousticPcmResult } from "./acousticPcmTransport";
 import { normalizeSpeechText } from "./speechPresentation";
-import { DigitalSilenceReply, OrderedAudioPlayback, type BrowserAudioScheduling } from "./orderedAudioPlayback";
+import { BrowserAudioInterrupted, DigitalSilenceReply, OrderedAudioPlayback, type BrowserAudioScheduling } from "./orderedAudioPlayback";
 import { parseOperationalNotice, type OperationalNotice } from "./eventAnnouncements";
 
 type UIEvent = {
@@ -140,15 +142,18 @@ export function useFullDuplexAura(
   const replyDispatch = useRef(new AbortController());
   const manualPlaybackBlocked = useRef(false);
   const outputGate = useRef(createVoiceOutputGate());
-  const speechRequests = useRef(createSpeechRequestTracker());
   const locallyAppliedInterrupts = useRef(createSpeechRequestTracker());
   const delivery = useRef(createReplyAudioDelivery());
-  const speechSchedules = useRef(new Map<string, { announce: (evidence: FirstReplyScheduleEvidence) => void; rejectBeforeStart?: (outcome: ReplyBeforeStartOutcome) => void;
-    acousticReplyScope?: string; firstAcousticClip?: boolean; graphSignal?: (ms: number) => void }>());
+  const replyTickets = useRef(createReplyTicketLifecycle<{
+    announce: (evidence: FirstReplyScheduleEvidence) => void;
+    rejectBeforeStart?: (outcome: ReplyBeforeStartOutcome) => void;
+    acousticReplyScope?: string;
+    firstAcousticClip?: boolean;
+    reportFirstGraphLoss?: () => void;
+    graphSignal?: (ms: number) => void;
+    observeClip?: (stage: AcousticClipObservation) => void;
+  }>());
   const scopedCutSession = useRef<string | null>(null);
-  const latestSpeechRequest = useRef<string | null>(null);
-  const playingSpeechRequest = useRef<string | null>(null);
-  const keyedReplyPlayback = useRef(new Map<string, AbortController>());
   const [transcriptWakeActive, setTranscriptWakeActive] = useState(false);
   const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
   const amplitudeRef = useRef(0);
@@ -209,13 +214,8 @@ export function useFullDuplexAura(
   const stopPlayer = useCallback((reason: "cut" | "unavailable" = "cut") => {
     playbackEpoch.current += 1;
     replyContextClaims.current.clear(reason);
-    speechRequests.current.clear();
-    latestSpeechRequest.current = null;
-    playingSpeechRequest.current = null;
-    for (const playback of keyedReplyPlayback.current.values()) playback.abort();
-    keyedReplyPlayback.current.clear();
+    replyTickets.current.clear();
     setBrowserAudioScheduling(null);
-    speechSchedules.current.clear();
     delivery.current.clear();
     setDeliveryAudioPreparationMs(null);
     replyAudioQueue.current = { parts: 0, chars: 0 };
@@ -241,6 +241,7 @@ export function useFullDuplexAura(
     acousticReplyScope?: string, onConfirmedClipRetirement?: (outcome: ReplyBeforeStartOutcome) => void,
     registerPendingRetirement?: (retire: PendingVoiceClipRetirement) => void,
     onGraphSignal?: (ms: number) => void,
+    onClipObserved?: (stage: AcousticClipObservation) => void,
   ): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
@@ -251,9 +252,10 @@ export function useFullDuplexAura(
       return false;
     }
     if (!outputGate.current.dispatch()) return false;
-    if (!speechRequests.current.add(requestId, performance.now())) return false;
+    const ticket = replyTickets.current.reserve(id, requestId, performance.now());
+    if (!ticket) return false;
     if (onDelivery && !delivery.current.add(requestId, onDelivery)) {
-      speechRequests.current.revoke(requestId);
+      replyTickets.current.release(ticket);
       return false;
     }
     // Scoped transport authority and model-history eligibility are separate.
@@ -262,7 +264,7 @@ export function useFullDuplexAura(
     const earlyAdvance = acousticCapture.current && scopedCutSession.current === id
       && Boolean(onPlaybackOutcome || acousticReplyScope);
     if (onPlaybackOutcome && !replyContextClaims.current.add(requestId, onPlaybackOutcome, earlyAdvance)) {
-      speechRequests.current.revoke(requestId);
+      replyTickets.current.release(ticket);
       delivery.current.settle(requestId, "unavailable");
       return false;
     }
@@ -292,13 +294,7 @@ export function useFullDuplexAura(
       };
     }) : undefined;
     if (onScheduled || signalScheduled || (earlyAdvance && acousticReplyScope)) {
-      // Keep exactly the playback eligibility scope and bounded ticket budget.
-      const callbacks = speechSchedules.current;
-      if (callbacks.size >= 32) {
-        const oldest = callbacks.keys().next().value;
-        if (oldest) callbacks.delete(oldest);
-      }
-      callbacks.set(requestId, {
+      replyTickets.current.configure(ticket, {
         announce(evidence) {
           onScheduled?.(evidence);
           signalScheduled?.();
@@ -306,19 +302,16 @@ export function useFullDuplexAura(
         rejectBeforeStart,
         acousticReplyScope: earlyAdvance ? acousticReplyScope : undefined,
         firstAcousticClip: earlyAdvance && Boolean(onScheduled && acousticReplyScope),
+        reportFirstGraphLoss: earlyAdvance && onScheduled && acousticReplyScope && onConfirmedClipRetirement
+          ? () => { if (isCurrent()) onConfirmedClipRetirement("unavailable"); } : undefined,
         graphSignal: earlyAdvance && onScheduled && acousticReplyScope ? onGraphSignal : undefined,
+        observeClip: earlyAdvance && onScheduled && acousticReplyScope && onClipObserved
+          ? stage => { if (isCurrent()) onClipObserved(stage); } : undefined,
       });
     }
     function revoke() {
       revoked = true;
-      speechRequests.current.revoke(requestId);
-      speechSchedules.current.delete(requestId);
-      // A rejected HTTP result may beat this clip's queued decode. Once
-      // actually scheduled, an old ACK cannot act as a playback stop.
-      if (earlyAdvance && !advanced) keyedReplyPlayback.current.get(requestId)?.abort();
-      if (latestSpeechRequest.current === requestId && !keyedReplyPlayback.current.has(requestId)) {
-        latestSpeechRequest.current = null;
-      }
+      replyTickets.current.refuseTransport(ticket, earlyAdvance);
       replyContextClaims.current.retire(requestId, "unavailable");
     }
     manualPlaybackBlocked.current = false;
@@ -359,7 +352,9 @@ export function useFullDuplexAura(
     const acknowledgement = (async () => {
       try {
         const result = await awaitLocalReplyAcknowledgement(replyDispatch.current.signal, async signal => {
-          latestSpeechRequest.current = requestId;
+          if (!replyTickets.current.issue(ticket, performance.now())) {
+            throw new Error("Yerel ses isteği artık etkin değil.");
+          }
           const dispatch = postJson<{ speech_request_id?: string; session_id?: string }>("/api/speech/sessions/speak", {
             speech_request_id: requestId,
             session_id: id,
@@ -392,6 +387,7 @@ export function useFullDuplexAura(
         revoke();
         reportUnscheduledClipFailure();
       });
+      if (earlyAdvance) onClipObserved?.("tts-ack");
       replyContextClaims.current.acknowledge(requestId);
       onAcknowledged?.();
       return true;
@@ -411,7 +407,7 @@ export function useFullDuplexAura(
     // This is synchronous and precedes the async server-side cancellation.
     const id = sessionIdRef.current;
     const scoped = Boolean(id && scopedCutSession.current === id);
-    const target = scoped ? latestSpeechRequest.current : null;
+    const target = scoped ? replyTickets.current.target(id, performance.now()) : null;
     if (cancelInference) window.dispatchEvent(new CustomEvent("aura:voice-barge-in", { detail: { sessionId: id } }));
     stopPlayer(); // Stop the browser audio synchronously, before awaiting the API.
     // Once negotiated, a missing target is local-only, never an old session-wide cut.
@@ -432,7 +428,7 @@ export function useFullDuplexAura(
       // Keep genuine current and unscoped failures visible; do not change
       // cancellation, speech tickets, model history or microphone state.
       const superseded = scoped && (playbackEpoch.current !== cutPlaybackEpoch
-        || acousticAddressEpoch.current !== cutAddressEpoch || latestSpeechRequest.current !== null);
+        || acousticAddressEpoch.current !== cutAddressEpoch || replyTickets.current.target(id, performance.now()) !== null);
       if (cancelInference && sessionIdRef.current === id && !superseded) {
         setMessage("Ses bu cihazda durdu; yerel sunucu kesme isteğine yanıt vermedi.");
       }
@@ -504,15 +500,13 @@ export function useFullDuplexAura(
         if (!id || data.session_id !== id || manualPlaybackBlocked.current || !outputGate.current.acceptsAudio()) return;
         const epoch = playbackEpoch.current;
         const encoded = data.audio_base64;
-        const requestId = data.speech_request_id;
-        if (typeof requestId !== "string" || !speechRequests.current.consume(requestId, performance.now())) return;
-        const cut = new AbortController();
+        const arrival = replyTickets.current.accept(id, data.speech_request_id, performance.now());
+        if (!arrival) return;
+        const { ticket, details: measurement, playback: cut } = arrival;
+        const requestId = ticket.requestId;
+        measurement?.observeClip?.("audio-event");
         const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id && !cut.signal.aborted;
-        // Ready consumes the event ticket, not the pre-start cancellation
-        // hook. An exact stop may arrive while the accepted WAV is decoding.
-        const measurement = speechSchedules.current.get(requestId);
         const scopedAcousticPlayback = acousticCapture.current && scopedCutSession.current === id;
-        const forgetSchedule = () => speechSchedules.current.delete(requestId);
         let naturallyEnded = false;
         let actuallyScheduled = false;
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
@@ -527,7 +521,7 @@ export function useFullDuplexAura(
             setMessage("Ses sırası dolu. Bu bölümün sesi atlandı; yanıt metni açık kalır.");
             delivery.current.settle(requestId, "unavailable");
             replyContextClaims.current.retire(requestId, "unavailable");
-            forgetSchedule();
+            replyTickets.current.release(ticket);
             measurement?.rejectBeforeStart?.("unavailable");
             return;
           }
@@ -537,7 +531,7 @@ export function useFullDuplexAura(
           setMessage("Bir yanıtın ses verisi okunamadı. Yanıt metni açık kalır.");
           delivery.current.settle(requestId, "unavailable");
           replyContextClaims.current.retire(requestId, "unavailable");
-          forgetSchedule();
+          replyTickets.current.release(ticket);
           measurement?.rejectBeforeStart?.("unavailable");
           if (!speakingRef.current) {
             setBrowserAudioScheduling(null);
@@ -547,12 +541,10 @@ export function useFullDuplexAura(
           return;
         }
         delivery.current.queued(requestId);
-        keyedReplyPlayback.current.set(requestId, cut);
         queue.parts += 1;
         const admittedChars = encoded.length;
         queue.chars += admittedChars;
         const release = () => {
-          if (keyedReplyPlayback.current.get(requestId) === cut) keyedReplyPlayback.current.delete(requestId);
           queue.parts -= 1;
           queue.chars -= admittedChars;
         };
@@ -560,9 +552,9 @@ export function useFullDuplexAura(
         const playback = orderedPlaybackRef.current ?? new OrderedAudioPlayback();
         orderedPlaybackRef.current = playback;
         void playback.enqueue(audio, timing => {
-          if (!isCurrent()) return;
+          if (!isCurrent() || !replyTickets.current.schedule(ticket)) return;
           actuallyScheduled = true;
-          forgetSchedule();
+          measurement?.observeClip?.("audio-graph");
           setBrowserAudioScheduling(timing);
           measurement?.announce({
             eventAt: receivedAt,
@@ -575,7 +567,6 @@ export function useFullDuplexAura(
           delivery.current.settle(requestId, "scheduled");
           setDeliveryAudioPreparationMs(timing && Number.isFinite(deliveryPreparation) && deliveryPreparation >= 0
             ? deliveryPreparation : null);
-          playingSpeechRequest.current = requestId;
           speakingRef.current = true;
           setSpeaking(true);
           onSpeechStateRef.current?.("speaking");
@@ -591,9 +582,10 @@ export function useFullDuplexAura(
           onNaturalEnd: () => {
             if (!isCurrent()) return;
             naturallyEnded = true;
+            measurement?.observeClip?.("first-end");
             // Do not aim a later pre-synthesis cut at a fully heard part.
             // If a successor already dispatched, it still owns the target.
-            if (latestSpeechRequest.current === requestId) latestSpeechRequest.current = null;
+            replyTickets.current.release(ticket);
             replyContextClaims.current.playbackEnded(requestId);
           },
           inspectLocalPcm: acousticCapture.current,
@@ -604,12 +596,11 @@ export function useFullDuplexAura(
           } : undefined,
           prefetchNextReply: acousticCapture.current || conversationRef.current }).then(() => {
           release();
-          forgetSchedule();
+          replyTickets.current.release(ticket);
           if (!isCurrent()) return;
           // A skipped clip can resolve without a natural end. Its claim
           // remains only in that case, and must not qualify this voice turn.
           if (!naturallyEnded) replyContextClaims.current.retire(requestId, "unavailable");
-          if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
           // A clip that never reached Web Audio cannot create a new echo tail.
           if (actuallyScheduled) acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
@@ -617,12 +608,17 @@ export function useFullDuplexAura(
           onSpeechStateRef.current?.("listening");
         }, (error: unknown) => {
           release();
-          forgetSchedule();
+          replyTickets.current.release(ticket);
           if (!isCurrent()) return;
           delivery.current.settle(requestId, "unavailable");
           replyContextClaims.current.retire(requestId, "unavailable");
           measurement?.rejectBeforeStart?.("unavailable");
-          if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
+          if (actuallyScheduled && error instanceof BrowserAudioInterrupted && measurement?.reportFirstGraphLoss) {
+            // Accepted browser start is not a guarantee of output. If the
+            // graph suspends before this piece ends naturally, an exact
+            // first-part failure may still retire the open inference.
+            measurement.reportFirstGraphLoss();
+          }
           // A clip that never reached Web Audio cannot create a new echo tail.
           if (actuallyScheduled) acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
@@ -643,16 +639,12 @@ export function useFullDuplexAura(
         if ("target_speech_request_id" in data) {
           const target = data.target_speech_request_id;
           if (typeof target !== "string" || scopedCutSession.current !== sessionIdRef.current) return;
-          const pending = speechSchedules.current.get(target);
-          speechRequests.current.revoke(target);
-          speechSchedules.current.delete(target);
+          const retired = replyTickets.current.stop(sessionIdRef.current, target);
+          if (!retired) return;
           delivery.current.settle(target, "interrupted");
           replyContextClaims.current.retire(target, "cut");
-          if (latestSpeechRequest.current === target) latestSpeechRequest.current = null;
-          keyedReplyPlayback.current.get(target)?.abort();
-          pending?.rejectBeforeStart?.("interrupted");
-          if (playingSpeechRequest.current === target) {
-            playingSpeechRequest.current = null;
+          retired.details?.rejectBeforeStart?.("interrupted");
+          if (retired.wasPlaying) {
             acousticEchoUntil.current = performance.now() + 450;
             speakingRef.current = false;
             setSpeaking(false);
@@ -979,7 +971,7 @@ export function useFullDuplexAura(
             // Do not attribute a delayed recognition result to a reply
             // that started after this frame (or to the next output clip).
             const matchesPlayingReply = frame.playingReplyAtReceipt !== undefined
-              && frame.playingReplyAtReceipt === playingSpeechRequest.current;
+              && frame.playingReplyAtReceipt === replyTickets.current.playing(id);
             if (echoCancellation && speakingRef.current && (!acousticConversation || matchesPlayingReply)) {
               void interrupt(true, id);
             }
@@ -1129,7 +1121,7 @@ export function useFullDuplexAura(
             receivedAt: now, epoch: acousticCutEpoch.current,
             possiblePlaybackEcho: acousticConversation && (speakingRef.current || now < acousticEchoUntil.current),
             playingReplyAtReceipt: acousticConversation && speakingRef.current
-              ? playingSpeechRequest.current ?? undefined : undefined,
+              ? replyTickets.current.playing(id) ?? undefined : undefined,
           });
         };
       }

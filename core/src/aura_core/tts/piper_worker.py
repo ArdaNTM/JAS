@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
+from secrets import token_hex
 
 from anyio import move_on_after
 
@@ -19,6 +22,16 @@ _RECOVERY_COOLDOWN_SECONDS = 3.0
 # A foreground retry need not hang behind the OS returning a child handle.
 # The cleanup retains its ownership after this caller stops waiting.
 _SPAWN_RETIREMENT_WAIT_SECONDS = .85
+# Only a child already writing a computed result can use this window. A
+# still-synthesizing child gets the existing immediate hard retirement.
+_CANCELLED_FLUSH_SECONDS = .045
+_CANCELLED_FLUSH_MAX_BYTES = 256 * 1024
+
+
+@dataclass(slots=True)
+class _NativeReplyProgress:
+    ticket: str
+    writing: bool = False
 
 
 class PiperWorker:
@@ -50,15 +63,94 @@ class PiperWorker:
             state = PiperContinuityState.UNCONFIRMED
         return state, self._recover_warm_after_cut
 
-    async def _read(self, process: asyncio.subprocess.Process) -> dict:
-        assert process.stdout is not None
-        raw = await process.stdout.readline()
+    def _decode_reply(self, raw: bytes) -> dict:
         if not raw or len(raw) > self._maximum_reply:
             raise RuntimeError("Local voice worker ended or exceeded its reply limit")
         reply = json.loads(raw)
         if not isinstance(reply, dict):
             raise RuntimeError("Invalid local voice worker reply")
         return reply
+
+    async def _read(self, process: asyncio.subprocess.Process) -> dict:
+        assert process.stdout is not None
+        return self._decode_reply(await process.stdout.readline())
+
+    @staticmethod
+    async def _read_owned_reply(process: asyncio.subprocess.Process, progress: _NativeReplyProgress) -> bytes:
+        # The pinned child writes a full JSON object only after synthesize
+        # returns. This observed byte is not inferred progress, and EOF/other
+        # prefixes have no proof of an already-computed reply.
+        assert process.stdout is not None
+        prefix = await process.stdout.read(1)
+        if not prefix or prefix == b"\n":
+            return prefix
+        progress.writing = prefix == b"{"
+        return prefix + await process.stdout.readline()
+
+    def _decode_owned_reply(self, raw: bytes, expected_ticket: str) -> dict:
+        if len(raw) > self._maximum_reply or not raw.endswith(b"\n"):
+            raise RuntimeError("Incomplete local voice worker reply")
+
+        def exact_object(pairs):
+            obj = dict(pairs)
+            if len(obj) != len(pairs):
+                raise ValueError("Duplicate local voice worker reply field")
+            return obj
+
+        reply = json.loads(raw, object_pairs_hook=exact_object)
+        if not isinstance(reply, dict) or reply.pop("native_reply_ticket", None) != expected_ticket:
+            raise RuntimeError("Unexpected local voice worker reply ticket")
+        return reply
+
+    def _completed_discard_is_reusable(self, raw: bytes, expected_ticket: str) -> bool:
+        # Bounded framing only, not a proof of audible output. The result is
+        # never returned to the MCP caller. Unknown/oversize results do not
+        # justify keeping the pin or delaying hard retirement.
+        if len(raw) > _CANCELLED_FLUSH_MAX_BYTES:
+            return False
+        reply = self._decode_owned_reply(raw, expected_ticket)
+        audio = reply.get("audio_base64")
+        if ("error" in reply or reply.get("provider") != "piper"
+                or reply.get("voice_profile") != "antalia" or reply.get("synthetic_voice") is not True
+                or reply.get("mime_type") != "audio/wav" or not isinstance(audio, str)
+                or len(audio) < 60 or len(audio) % 4 != 0 or not audio.startswith("UklGR")):
+            return False
+        wav = base64.b64decode(audio, validate=True)
+        return len(wav) >= 44 and wav[:4] == b"RIFF" and wav[8:12] == b"WAVE" and int.from_bytes(
+            wav[4:8], "little",
+        ) == len(wav) - 8
+
+    async def _reuse_after_cancelled_flush(
+        self, process: asyncio.subprocess.Process, progress: _NativeReplyProgress,
+        wire: asyncio.Task[bytes],
+    ) -> bool:
+        if not progress.writing or self._closed or self._confirmed is not process or self._process is not process:
+            return False
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _CANCELLED_FLUSH_SECONDS
+        # One exact reader still owns the line. No successor can enter the
+        # locked pipe until it drains or the old child and reader are retired.
+        with move_on_after(_CANCELLED_FLUSH_SECONDS, shield=True):
+            completed, _ = await asyncio.wait({wire}, timeout=_CANCELLED_FLUSH_SECONDS)
+            if wire not in completed or wire.cancelled() or self._closed or process.returncode is not None:
+                return False
+            try:
+                return (loop.time() <= deadline and self._completed_discard_is_reusable(wire.result(), progress.ticket)
+                        and loop.time() <= deadline)
+            except Exception:
+                # The same failed-read/incorrect-message path as ordinary
+                # synthesis still kills this child before retry.
+                return False
+        return False
+
+    @staticmethod
+    async def _close_reply_reader(wire: asyncio.Task[bytes] | None) -> None:
+        if wire is not None:
+            wire.cancel()
+            # Await the old StreamReader lease before communicate() drains it.
+            # Only a single cancellable local read, never the child computation.
+            with move_on_after(.1, shield=True):
+                await asyncio.gather(wire, return_exceptions=True)
 
     @staticmethod
     async def _dispose(process: asyncio.subprocess.Process) -> bool:
@@ -220,21 +312,46 @@ class PiperWorker:
             raise ValueError("Speech text must have 1..4000 characters")
         async with self._lock:
             sent = False
+            process: asyncio.subprocess.Process | None = None
+            progress: _NativeReplyProgress | None = None
+            wire: asyncio.Task[bytes] | None = None
             try:
                 process = await self._ready()
                 assert process.stdin is not None
-                process.stdin.write(json.dumps({"text": text}, ensure_ascii=False).encode("utf-8") + b"\n")
+                body = {"text": text}
+                if self._recover_warm_after_cut and self._activate_on_handle:
+                    # Private per-request framing, never returned as MCP tool
+                    # output. A stale/duplicate line can't satisfy a successor.
+                    progress = _NativeReplyProgress(token_hex(12))
+                    body["native_reply_ticket"] = progress.ticket
+                process.stdin.write(json.dumps(body, ensure_ascii=False).encode("utf-8") + b"\n")
                 sent = True
                 await process.stdin.drain()
-                reply = await self._read(process)
+                if progress is not None:
+                    # For the opted-in, activated pinned child only. Other
+                    # providers keep the original hard cut and frames.
+                    wire = asyncio.create_task(self._read_owned_reply(process, progress))
+                    reply = self._decode_owned_reply(await asyncio.shield(wire), progress.ticket)
+                else:
+                    reply = await self._read(process)
             except asyncio.CancelledError:
-                retired = await self._stop()
-                # A queued or not-yet-dispatched turn cannot restart Piper.
-                # No eager replacement if the OS did not confirm reaping.
-                if sent and retired:
-                    self._schedule_recovery()
+                reusable = False
+                try:
+                    if process is not None and progress is not None and wire is not None:
+                        reusable = await self._reuse_after_cancelled_flush(process, progress, wire)
+                finally:
+                    if not reusable:
+                        await self._close_reply_reader(wire)
+                        retired = await self._stop()
+                        # A queued or not-yet-dispatched turn cannot restart
+                        # Piper. Do not warm if the old handle wasn't reaped.
+                        if sent and retired:
+                            self._schedule_recovery()
+                # A drained result is thrown away, never published even as
+                # success/ACK at a higher level. This is still a cancellation.
                 raise
             except BaseException:
+                await self._close_reply_reader(wire)
                 await self._stop()
                 self._continuity = PiperContinuityState.UNCONFIRMED
                 raise

@@ -1,4 +1,5 @@
 ﻿import { isLiveVoiceFailure, liveVoiceFailureMessages, readLiveVoiceDiagnostics, type LiveVoiceDiagnostics } from "../voice/liveVoiceStatus";
+import { parseCoreFirstVoicePhase, type CoreFirstVoicePhase } from "../voice/coreFirstVoicePhase";
 import type { UIContractResponse, UIErrorEnvelope } from "./contracts";
 
 export interface TaskStep {
@@ -261,14 +262,17 @@ export async function streamAssistantResponse(
   conversationOnly = false,
   liveVoice = false,
   acousticTerminalWrite = false,
+  onCoreFirstPhase?: (phase: CoreFirstVoicePhase) => void,
 ): Promise<{ model: string; finish_reason: string }> {
   const preserveVoiceLimit = liveVoice && conversationOnly;
+  const observeCore = preserveVoiceLimit && acousticTerminalWrite ? onCoreFirstPhase : undefined;
   const response = await fetch(`${API_BASE}/api/assistant/respond/stream`, {
     method: "POST",
     credentials: "same-origin",
     headers: { Accept: "application/x-ndjson", "Content-Type": "application/json",
       ...(preserveVoiceLimit ? { "X-AURA-Voice-Terminal": "1" } : {}),
-      ...(preserveVoiceLimit && acousticTerminalWrite ? { "X-AURA-Voice-Terminal-Write": "1" } : {}) },
+      ...(preserveVoiceLimit && acousticTerminalWrite ? { "X-AURA-Voice-Terminal-Write": "1" } : {}),
+      ...(observeCore ? { "X-AURA-Voice-Observation": "1" } : {}) },
     body: JSON.stringify({ message, research_output: researchOutput ?? null, history, ...(conversationOnly ? { conversation_only: true, ...(liveVoice ? { live_voice: true } : {}) } : {}) }),
     signal,
   });
@@ -280,10 +284,11 @@ export async function streamAssistantResponse(
   let buffered = "";
   let completed: { model: string; finish_reason: string } | null = null;
   let total = 0;
+  let receivedFirstVisibleText = false;
   const consume = (line: string, terminated = true) => {
     if (!line.trim()) return;
     const event = JSON.parse(line) as {
-      delta?: string; done?: boolean; finish_reason?: string; model?: string; error?: string; message?: string; request_id?: string; status?: string; voice_terminal?: number;
+      delta?: string; done?: boolean; finish_reason?: string; model?: string; error?: string; message?: string; request_id?: string; status?: string; voice_terminal?: number; voice_phase?: unknown;
     };
     const committed = preserveVoiceLimit && event && typeof event === "object" && "voice_terminal" in event;
     // A real terminal row closes the live protocol. Later data, or string
@@ -316,6 +321,11 @@ export async function streamAssistantResponse(
       total += event.delta.length;
       if (total > 24000) throw new Error("Yanıt izin verilen uzunluğu aştı.");
       onDelta(event.delta);
+      if (observeCore && !receivedFirstVisibleText && event.delta.trim()) {
+        receivedFirstVisibleText = true;
+        const observed = terminated && event.done !== true ? parseCoreFirstVoicePhase(event.voice_phase) : undefined;
+        if (observed) observeCore(observed);
+      }
     }
     if (event.done) {
       completed = { model: event.model ?? "", finish_reason: event.finish_reason ?? "stop" };

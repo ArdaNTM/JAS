@@ -62,6 +62,12 @@ const checks = [
   { id:"tamamlanan-sesi-yeniden-kesme", path:ownTest+"acoustic-targeted-interrupt.mjs", args:["--completed-cut-only"],
     expects:/PASS completed cut ticket: next pre-synthesis cancel is browser-only/,
     fact:"Önceki ses bittiyse yeni metni durdurmak eski sesi hedeflemez; güncel ses ve geçmiş korunur." },
+  { id:"ilk-ses-cikisi-kesintisi", path:ownTest+"acoustic-targeted-interrupt.mjs", args:["--output-loss-only"],
+    expects:/PASS browser output loss: independently issued continuation resumes after suspension/,
+    fact:"İlk yerel oynatma durursa eski model beklemesi kapanır; kabul edilmiş devam ve yeni hitap korunur." },
+  { id:"kalan-ses-parcasini-kes", path:ownTest+"acoustic-targeted-interrupt.mjs", args:["--fallback-target-only"],
+    expects:/PASS exact fallback: retiring the newest clip preserves the actual preceding target/,
+    fact:"Sıradaki ses iptal olsa da hâlâ geçerli parça doğru hedeflenir; tamamlanmış ses geri gelmez." },
   { id:"eski-kesme-uyarisi", path:ownTest+"acoustic-targeted-interrupt.mjs", args:["--obsolete-cut-warning-only"],
     expects:/PASS acoustic warning:/,
     fact:"Eski kesme isteğinin hatası yeni Türkçe yanıtı ezmez; geçerli kesme hatası görünebilir." },
@@ -315,6 +321,19 @@ async function main() {
     }
 
     await runFixture("kokpit",checks,{},{});
+    for(const width of [390,1280]){
+      await runFixture("sesli-tur-asamalari-"+width,[{
+        id:"sesli-tur-izi-"+width,path:ownTest+"verified-acoustic-turn-analysis.mjs",
+        expects:new RegExp("PASS "+width+": exact native failure/recovery/cut traces"),
+        fact:"İlk yerel ses başarısız olsa bile gerçek yazılım aşamaları gösterilir; eski iz yeni hitaba taşınmaz.",
+      }],{AURA_BROWSER_TEST_STABLE_CATALOG:"1",AURA_BROWSER_TEST_ACOUSTIC_TRACE:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(width)});
+    }
+    await runFixture("sesli-tur-istege-bagli-panel",[{
+      id:"bozuk-sesli-tur-parcasi",path:ownTest+"verified-acoustic-turn-analysis.mjs",args:["--reject-turn-panel"],
+      expects:/PASS 1280: rejected optional trace chunk did not alter native voice recovery/,
+      fact:"Tanılamanın isteğe bağlı kodu yüklenemezse yerel konuşma, mikrofon ve yeni hitap etkilenmez.",
+    }],{AURA_BROWSER_TEST_STABLE_CATALOG:"1",AURA_BROWSER_TEST_ACOUSTIC_TRACE:"1"},{});
+
     await runFixture("ilk-yanit-grafigi",[
       {id:"ilk-sinyal-yerel-grafik",path:ownScripts+"verify-first-reply-graph.mjs",
        expects:/PASS OfflineAudioContext:/,fact:"Yalnız tarayıcı grafiğindeki sentetik sinyal ölçülür; sessiz veya geç bağlanan ses ölçüm üretmez."},

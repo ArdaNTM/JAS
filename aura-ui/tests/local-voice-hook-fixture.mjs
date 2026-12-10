@@ -10,6 +10,7 @@ import * as headsetConversation from "../src/voice/headsetConversation.ts";
 import { createReplyAudioDelivery } from "../src/voice/replyAudioDelivery.ts";
 import { createReplyContextClaims } from "../src/voice/replyContextClaims.ts";
 import { createSpeechRequestTracker } from "../src/voice/speechRequestTracker.ts";
+import { createReplyTicketLifecycle } from "../src/voice/replyTicketLifecycle.ts";
 import { awaitLocalReplyAcknowledgement } from "../src/voice/localReplyDispatch.ts";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "../src/voice/localVoiceTurnAcceptance.ts";
 import { createVoiceOutputGate } from "../src/voice/voiceOutputGate.ts";
@@ -112,7 +113,7 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
     "./acousticPcmTransport": acousticPcmTransport,
     "./replyAudioDelivery": { createReplyAudioDelivery },
     "./replyContextClaims": { createReplyContextClaims },
-    "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
+    "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./replyTicketLifecycle": { createReplyTicketLifecycle }, "./voiceOutputGate": { createVoiceOutputGate },
     "./conversationCaptureTiming": { conversationCaptureTiming }, "./conversationReplyTiming": { measuredWorkletMessageAge }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { DigitalSilenceReply, OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },
   };
