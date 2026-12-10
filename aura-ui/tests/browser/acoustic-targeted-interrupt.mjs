@@ -195,6 +195,7 @@ async function verify(negotiated, mode="interrupt") {
         const noSentence = testVoiceLimit && body.message === "Yarım cümle denemesi.";
         const spoken = testContext && body.message === "Kesilecek tur."
           ? "İlk örnek cümle hazır. Okunmayan ikinci ayrıntı: çivit kaynak. "
+          : testContext && body.message === "Son bağımsız tur." ? "Son tur başladı. Devam bölümü hazır."
           : limited ? "İlk cümle tamam. Yarım kalan söz"
           : noSentence ? "Kapanmadan kesilen söz"
           : (testAudioDelivery || testHandoff || testClock) && body.message === "İki bölümlü yanıt."
@@ -898,6 +899,15 @@ async function verify(negotiated, mode="interrupt") {
       await delay(540);
       assert.equal(speeches.length, 1, "late text cannot revive the canceled first-token wait");
       const cutsBeforeAudio = cuts.length;
+      const stock = process.argv.includes("--expect-old-completed-cut");
+      if (stock) {
+        assert.equal(cutsBeforeAudio,1,"stock sends one spurious remote interrupt");
+        assert.equal(cuts[0].target_speech_request_id,speeches[0].speech_request_id,
+          "stock targets the preceding naturally completed and acknowledged clip");
+        console.log("BASELINE completed cut ticket: a new pre-synthesis cancel targets the already-heard prior clip.");
+      } else {
+        assert.equal(cutsBeforeAudio,0,"cancel before the next synthesis must not send a server cut for old audio");
+      }
 
       await turn("Kesilecek tur.");
       await wait(() => speeches.length === 3, "both sentences dispatched, only one starts");
@@ -907,6 +917,8 @@ async function verify(negotiated, mode="interrupt") {
       await page.waitForFunction(() => window.__voice.sources === 2);
       await cutLabel.click();
       await wait(() => cuts.length === cutsBeforeAudio + 1, "manual cut correlates only active reply");
+      assert.equal(cuts.at(-1).target_speech_request_id,speeches[2].speech_request_id,
+        "an actual cut retains the current reply's newest outstanding ticket");
       await ready(speeches[2], "Yw==");
       assert.equal(await starts(), 2);
       await delay(540);
@@ -924,11 +936,21 @@ async function verify(negotiated, mode="interrupt") {
       await delay(540);
 
       await turn("Son bağımsız tur.");
-      await wait(() => speeches.length === 5, "fresh reply after exact remote cut");
+      await wait(() => speeches.length === 6, "fresh reply after exact remote cut");
       assert.deepEqual(contexts[4], stableHistory);
+      await ready(speeches[4], "ZQ==");
+      await page.waitForFunction(() => window.__voice.sources === 4);
+      await finishLastPlaying();
+      assert.equal(await starts(),4);
+      await cutLabel.click();
+      await wait(() => cuts.length === cutsBeforeAudio + 2, "natural end must preserve a newer outstanding target");
+      assert.equal(cuts.at(-1).target_speech_request_id,speeches[5].speech_request_id);
+      await ready(speeches[5], "Zg==");
+      assert.equal(await starts(),4,"explicitly cut successor cannot revive");
       assert.equal(await page.evaluate(() => window.__voice.captures), 1);
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);
+      if (!stock) console.log("PASS completed cut ticket: next pre-synthesis cancel is browser-only; real active cut still targets current speech.");
       console.log("PASS acoustic context: local and exact remote cuts exclude unsaid material; earlier completed turn remains.");
       return;
     }
@@ -1148,6 +1170,8 @@ if (process.argv.includes("--first-synthesis-failure-only") ||
   await verify(true, "clock-trim-cut");
 } else if (process.argv.includes("--pcm-signal-only")) {
   await verify(true, "pcm-signal");
+} else if (process.argv.includes("--completed-cut-only") || process.argv.includes("--expect-old-completed-cut")) {
+  await verify(true, "context");
 } else if (process.argv.includes("--context-only")) {
   await verify(true, "context");
   await verify(true, "playback-wake");

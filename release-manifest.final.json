@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T07:37:04.582763+00:00",
-  "git_commit": "90434b7901bbdcadba25478276f717de04a7ac8b",
+  "generated_at": "2026-12-10T08:08:35.959983+00:00",
+  "git_commit": "7885728d03d9003eca1642f98c215baae924f4e3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5ad95ab5679a89dd437583b298dd288b4d1e181cb15eb64215715be7225213c2",
+  "release_digest": "sha256:e809be3bf69f8801976a7cd6ecd6de3a665689d520be3d0a12ef75e246516b31",
   "file_count": 1282,
   "files": [
     {
@@ -186,7 +186,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "c4ad9e4d39a6264c49909a202c68929b56ab7ef40ed533bf1d6b5e745344a01d"
+      "sha256": "3552e114e60e7e83533d270c8936d03877ae62365ebe7027972f45ac6225c81a"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -2246,7 +2246,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "d271b098ef1c3970d9ae3c9ef89b2a502cf8b90830cfab79c3f5bb707a94bed4"
+      "sha256": "35c54515caa5fb376d673c5bd6d7a0a6165cf59fa18b4b98068f558a5e812168"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -2298,7 +2298,7 @@
     },
     {
       "path": "aura-ui/tests/browser/acoustic-targeted-interrupt.mjs",
-      "sha256": "5c0cb8eede599fe6275341cdc365da8724dd344cd4bab274d7450f28f67057c3"
+      "sha256": "5802df23c74793684df516f670fcf8ccfb2aeb5be368f36061c81a0d33cb2a87"
     },
     {
       "path": "aura-ui/tests/browser/fixtures/live_voice_core.py",
