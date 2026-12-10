@@ -107,3 +107,17 @@ test("orbit waits for horizontal intent and does not jump on short or vertical d
   assert.equal(api.dragDerinOrbit(0,19,1,0),null);
   assert.equal(api.dragDerinOrbit(0,18,0,100),10);
 });
+
+test("full camera fits all rotated bounding corners at both narrow and wide aspect",()=>{
+  const points=[[-.34,-.88,.15],[.21,.84,.12],[.44,-.68,-.23],[-.50,.74,.08]];
+  for(const aspect of [.39,.63,1.58]){
+    const distance=api.derinFullFrameDistance(points,aspect);
+    const tangent=Math.tan(26*Math.PI/360);
+    for(const [x,y,z] of points){
+      assert.ok(Math.abs(x)/(distance-z)/tangent/aspect<.89);
+      assert.ok(Math.abs(y)/(distance-z)/tangent<.89);
+    }
+  }
+  assert.ok(api.derinFullFrameDistance(points,.39)>api.derinFullFrameDistance(points,1.58));
+  assert.throws(()=>api.derinFullFrameDistance([[NaN,0,0]],1),/kadrajı ölçülemedi/);
+});

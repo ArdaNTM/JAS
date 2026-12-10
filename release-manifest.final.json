@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T00:46:10.450156+00:00",
-  "git_commit": "6cfce1d816883a5e7675bc440eca4fcfaff811c9",
+  "generated_at": "2026-12-10T00:49:46.815699+00:00",
+  "git_commit": "e37e922b1c202144e673a25651ed972b4c7692ef",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:21ec956fd25696515ad723a051dcc69c55b3505b427460925e13f90243135351",
+  "release_digest": "sha256:48ee009902fa33c273b3efc1ace2e4f843843e805c674d233664a5591e114584",
   "file_count": 1273,
   "files": [
     {
@@ -110,7 +110,7 @@
     },
     {
       "path": "aura-ui/scripts/lib/verify-inspected-derin-preview.mjs",
-      "sha256": "21e2dd3a5d1ee359a1f5abb58f1b939d4f70e4901e8d716d94ac7870db163761"
+      "sha256": "b21b825c932cca17d7f1ec3b28ec09285ed1350d77b9a56a73f073d11697d84b"
     },
     {
       "path": "aura-ui/scripts/local-acoustic-endpoint-evidence.mjs",
@@ -1646,7 +1646,7 @@
     },
     {
       "path": "aura-ui/src/spatial/inspectedDerinPreview.ts",
-      "sha256": "436eb7036064122b2a6f0f56668b08410ef0ee375f71f80502ae8833dcba4c78"
+      "sha256": "92d9c619eaa6758bbdfbc3cbc4c301bbc73ec1d076200dcb7fac22e9d8c51be2"
     },
     {
       "path": "aura-ui/src/spatial/liveSceneHand.ts",
@@ -1838,7 +1838,7 @@
     },
     {
       "path": "aura-ui/src/spatial/startInspectedDerinPreview.ts",
-      "sha256": "dbc0cb1550326e8146e6ea815baf2bc5b6632cf34a428f76b7227d93ab37a1cf"
+      "sha256": "c9a6c65d2491f54a19d1f3def7c6f873aebb42bae33fe05143eccf0c6c4ee23c"
     },
     {
       "path": "aura-ui/src/spatial/storyBenchDraft.ts",
@@ -2310,7 +2310,7 @@
     },
     {
       "path": "aura-ui/tests/inspected-derin-preview.test.mjs",
-      "sha256": "ced630baaa7355db2c0b262ae378ab6612c898ab8660edaa86b546f4bd8b8678"
+      "sha256": "2a0dd004715bed065d3d48ae05f1bf93e96a81675f2e021fc8d62cf0ca0d9323"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",

@@ -49,6 +49,25 @@ export async function verifyDerinPreview(page,panel,proof,glb,wide,canReplace,re
   await all.press("Enter");
   assert.equal(await all.getAttribute("aria-pressed"),"true");
   assert.notEqual(hash(await stablePaint(canvas)),hash(turned),"whole-body view actually reframes the mesh");
+  const verticalRange=await canvas.evaluate(async node=>{
+    const blob=await new Promise(resolve=>node.toBlob(resolve,"image/png"));
+    const still=await createImageBitmap(blob);
+    try {
+      const probe=new OffscreenCanvas(node.width,node.height).getContext("2d",{willReadFrequently:true});
+      probe.drawImage(still,0,0);
+      const rgba=probe.getImageData(0,0,node.width,node.height).data;
+      const bg=Array.from(rgba.subarray(0,3));
+      let low=node.height,high=0,count=0;
+      for(let y=0;y<node.height;y++)for(let x=0;x<node.width;x++){
+        const at=(y*node.width+x)*4;
+        if(!bg.some((v,i)=>Math.abs(v-rgba[at+i])>=12))continue;
+        low=Math.min(y,low);high=Math.max(high,y);count++;
+      }
+      return {top:low/node.height,bottom:high/node.height,count};
+    }finally{still.close();}
+  });
+  assert.ok(verticalRange.top>=.04 && verticalRange.bottom<=.96 && verticalRange.count>250,
+    "full body is inside the vertical crop, not a rescaled clipped torso: "+JSON.stringify(verticalRange));
   await neutral.press("Enter");
   assert.equal(await jaw.inputValue(),"0");
   assert.equal(await angle.inputValue(),"0");
