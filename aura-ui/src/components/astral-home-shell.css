@@ -104,3 +104,25 @@
     order:-2;
   }
 }
+
+/* The crest already owns the short quiet home's genuine error signal.
+   Avoid wrapping a second generic error label above the same visible
+   status. Keep the connection, tools, detailed fault and capture stop. */
+@media (max-width:469px) and (max-height:400px) and (orientation:landscape) {
+  .astral-dashboard[data-quiet-home=true][data-scene-open=false]:has(.astral-core[data-presence=error]):not(:has(.astral-top .astral-capture-anchor))
+    .astral-brand > .astral-activity-badge[data-mode=error] {
+    display:none;
+  }
+}
+
+/* Below the ordinary compact breakpoint, give the stacked crest room to
+   clear the actual Settings button. Reclaim blank frame padding before
+   increasing the center lane so a 44px writer latch still fits at 280px. */
+@media (max-width:469px) and (max-height:290px) and (orientation:landscape) {
+  #root .astral-dashboard[data-quiet-home=true][data-scene-open=false]:not(:has(.astral-top .astral-capture-anchor)) {
+    padding-block:6px 8px;
+  }
+  #root .astral-dashboard[data-quiet-home=true][data-scene-open=false]:not(:has(.astral-top .astral-capture-anchor)) .astral-stage {
+    min-height:clamp(170px, calc(100svh - 106px), 250px);
+  }
+}

@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T02:39:53.404756+00:00",
-  "git_commit": "613c02e5ba383f6c299761eb7f1468b014e51b45",
+  "generated_at": "2026-12-10T03:12:12.173783+00:00",
+  "git_commit": "7ef175bb88f4194ea9c61bca95b58c422db971ae",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9b753882e0767892417b8c2a3b91b33279a5ddb19fe71fbbf8b7828dc1e8c74d",
+  "release_digest": "sha256:0e2f7991c573f4da02497f906c24d4381d4838e563be3643bcd37af3a92229cc",
   "file_count": 1278,
   "files": [
     {
@@ -126,7 +126,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-astral-quiet-short-window.mjs",
-      "sha256": "13ded497ca44a8a179d59acba6b809c520670da9e4110d63843b0e478c86a786"
+      "sha256": "11bca56b413a91e0d3a8765b0177340aaa2293e5c749aff94fd171aedd9d654b"
     },
     {
       "path": "aura-ui/scripts/verify-first-reply-graph.mjs",
@@ -182,7 +182,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "81b0a9702048715d8153a79bdf70f0dac0959d2c1d5c72610205a30fc0cf543e"
+      "sha256": "ccd3005f8d76e289cdcdb2d0de2c85cc62aac5ca3a22a874ba1e38340a0dd654"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -314,7 +314,7 @@
     },
     {
       "path": "aura-ui/src/components/astral-home-shell.css",
-      "sha256": "1601d10c9beab4e5607094ece5e7dcd7d891933e31ba3c3cc62e82a040fc79b1"
+      "sha256": "398fc74a5500a2bc11ea4f8aa32bf6b6a48e175d39c12c4339666673435ca6b5"
     },
     {
       "path": "aura-ui/src/components/astral-stage-inlay.css",

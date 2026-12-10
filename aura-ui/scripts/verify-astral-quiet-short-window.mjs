@@ -9,7 +9,11 @@ const browser = await chromium.launch({
   args: runtime?.args.filter(arg => !restricted.has(arg.split("=")[0])) ?? ["--no-sandbox", "--disable-dev-shm-usage", "--mute-audio"],
 });
 
-const enlarged = process.argv.includes("--large-label") || process.argv.includes("--baseline-large-label");
+const crownMode = process.argv.includes("--compact-crown") || process.argv.includes("--baseline-compact-crown");
+const baselineCrown = process.argv.includes("--baseline-compact-crown");
+const compactError = process.argv.includes("--compact-error") || process.argv.includes("--baseline-compact-error");
+const baselineError = process.argv.includes("--baseline-compact-error");
+const enlarged = compactError || crownMode || process.argv.includes("--large-label") || process.argv.includes("--baseline-large-label");
 const baselineLabel = process.argv.includes("--baseline-large-label");
 try {
   const cases = [
@@ -19,6 +23,10 @@ try {
     { width:1280, height:800, forced:false, compact:false, failedContract:false },
   ];
   if (enlarged) cases.splice(1,0,{ width:390, height:300, forced:true, compact:true, failedContract:false });
+  if (compactError) cases.splice(2,0,{ width:390, height:300, forced:true, compact:true, failedContract:true });
+  if (crownMode) cases.splice(0,cases.length,...[320,390,430].flatMap(width=>[false,true].map(failedContract=>({
+    width,height:280,forced:true,compact:true,failedContract,
+  }))));
   for (const { width,height,forced,compact,failedContract } of cases) {
     const page = await browser.newPage({ viewport:{ width,height }, hasTouch:width < 600 });
     const violations = [];
@@ -65,10 +73,48 @@ try {
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const before=await geometry(latch);
       const beforeCrest=await geometry(crest);
+      if (crownMode) {
+        const crown=await crest.evaluate(node=>{
+          const face=node.querySelector(".sovereign-emblem").getBoundingClientRect();
+          const mast=document.querySelector(".astral-top").getBoundingClientRect();
+          const y=face.top+4;
+          const points=[.5,.65,.79].map(ratio=>({x:face.left+face.width*ratio,y}));
+          const hits=points.map(({x,y})=>node.contains(document.elementFromPoint(x,y)));
+          return {top:face.top,mast:mast.bottom,hits,point:points[2]};
+        });
+        if (baselineCrown) {
+          assert.ok(crown.hits.includes(false),JSON.stringify(crown));
+          console.log(`STOCK ${width}×${height}: crest y=${crown.top} collides with mast through y=${crown.mast}`);
+          continue;
+        }
+        assert.ok(crown.top>=crown.mast+2&&crown.hits.every(Boolean),JSON.stringify(crown));
+        await page.touchscreen.tap(crown.point.x,crown.point.y);
+        await button("Yazı alanına git").waitFor();
+        await crest.focus();
+        await page.keyboard.press("Tab");
+        assert.ok(await focus(button("Yazı alanına git")),"keyboard enters the actual crest shortcuts");
+        await page.keyboard.press("Escape");
+        await button("Yazı alanına git").waitFor({state:"hidden"});
+        assert.ok(await focus(crest),"Escape returns to the crest");
+        assert.equal(await panel.isVisible(),false,"crest navigation never opens chat on its own");
+      }
       if (process.argv.includes("--baseline-only") && compact) {
         assert.equal(before.inside,false,JSON.stringify(before));
         console.log(`STOCK ${width}×${height}: writing latch clipped, y=${before.top}–${before.bottom}`);
         continue;
+      }
+      if (compactError && width===390 && height===300 && failedContract) {
+        const mastNote=page.locator(".astral-brand > .astral-activity-badge");
+        if (baselineError) {
+          assert.equal(await mastNote.isVisible(),true);
+          assert.equal(before.inside,false);
+          assert.equal(before.hit,false);
+          console.log(`STOCK 390×300: redundant mast error leaves latch y=${before.top}–${before.bottom} outside view`);
+          continue;
+        }
+        assert.equal(await mastNote.isVisible(),false,"compact mast does not repeat the crest's generic error");
+        assert.match(await page.locator(".astral-bottom").innerText(),/İstek tamamlanamadı/);
+        assert.equal(await page.getByRole("button",{name:"Ayarlar ve araçlar",exact:true}).isVisible(),true);
       }
       if (enlarged) {
         const badge=mode.locator(".crest-label");
