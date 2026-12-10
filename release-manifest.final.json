@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T05:39:23.219437+00:00",
-  "git_commit": "1a533c446ee5b14260ec4c2865d571748852fbe1",
+  "generated_at": "2026-12-10T06:07:01.558464+00:00",
+  "git_commit": "24fb11648a5e35201b76658fa63832e2f96dd278",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ffcdcf5308cab44620b32612d3a7ad7fba29d8b8b87d29b652c73d7a352a00da",
-  "file_count": 1280,
+  "release_digest": "sha256:91cb02a999aae6dff52d48de84442f5e71562d0da329cf1778e6a9f80abbc2c6",
+  "file_count": 1281,
   "files": [
     {
       "path": ".gitattributes",
@@ -127,6 +127,10 @@
     {
       "path": "aura-ui/scripts/verify-astral-quiet-short-window.mjs",
       "sha256": "bbe5766c9e611d4f86840fffd6a1c08ec014711073ce04fda8a53977a7cc73d1"
+    },
+    {
+      "path": "aura-ui/scripts/verify-astral-shortcut-return-label.mjs",
+      "sha256": "b99153832a7a76985e6d48543e31459d67276cca06e4909838596a52c90216e1"
     },
     {
       "path": "aura-ui/scripts/verify-astral-writer-crest-reentry.mjs",
@@ -382,7 +386,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "1c9acac1f1c74d467338c7bb10713edae1f19f68e2fca8c84c7e85ea02f37ab0"
+      "sha256": "cc7590ed0c3d954a68340262335b68f50d267cdf81bd20306f3c7eb982034a30"
     },
     {
       "path": "aura-ui/src/components/astralCrestDesign.ts",
@@ -2546,7 +2550,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "fce9b2a0a04e06cd4f9ec307253eb87adf50be0e199f63a59edb40208a1395a5"
+      "sha256": "929ea5614698879a502ddf499fede74a3e39af6f274a2ed91a8e8820ecc7f333"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
