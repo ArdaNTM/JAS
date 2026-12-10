@@ -188,6 +188,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "aura-ui" / "scripts" / "verify-turkish-cockpit-candidate.mjs",
         ROOT / "aura-ui" / "scripts" / "verify-astral-quiet-capture.mjs",
         ROOT / "aura-ui" / "scripts" / "verify-astral-writer-pending-focus.mjs",
+        ROOT / "aura-ui" / "scripts" / "verify-astral-writer-crest-reentry.mjs",
         ROOT / "aura-ui" / "tests" / "astral-utility-placement.test.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "verified-piper-foreground-cockpit.mjs",
         ROOT / "aura-ui" / "scripts" / "local-acoustic-endpoint-evidence.mjs",

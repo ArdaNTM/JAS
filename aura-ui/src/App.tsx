@@ -396,9 +396,13 @@ export default function App() {
   function openComposer() {
     revealComposer(false);
   }
-  function revealComposer(afterModeOrViewChange: boolean) {
+  function revealComposer(afterModeOrViewChange: boolean, explicitOpener?: HTMLElement | null) {
+    // An intentional crest shortcut can re-enter an already visible writer.
+    // Return to that stable control, not an earlier, unrelated bottom latch.
+    if (explicitOpener) composerOpenerRef.current = explicitOpener;
+    else if (!composerOpen) composerOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!composerOpen) {
-      composerOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       composerFocusRequested.current = true;
       setComposerOpen(true);
     } else if (afterModeOrViewChange) {
@@ -412,8 +416,7 @@ export default function App() {
     setComposerMode(mode);
   }
   function openComposerFrom(opener: HTMLElement | null) {
-    openComposer();
-    if (!composerOpen && opener) composerOpenerRef.current = opener;
+    revealComposer(false, opener);
   }
   function closeComposer(latch?: HTMLButtonElement) {
     // When the persistent latch itself closes the panel, it remains the
