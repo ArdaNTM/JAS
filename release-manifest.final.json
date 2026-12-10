@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T00:52:31.425503+00:00",
-  "git_commit": "cdedd58e327de0b2a9287852bc4f2d06b9a1f735",
+  "generated_at": "2026-12-10T01:08:19.300767+00:00",
+  "git_commit": "50b79c8f5d6118dca960b9ed0e3ddbab3c2afcfc",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:446cfc65146a5d38adce826b861e491eb38caa102901267e4c8dd84939116dce",
+  "release_digest": "sha256:15d0b442228402e45bbac157d7f75e3dd40159e21e15bbbe99b730f2ab857263",
   "file_count": 1274,
   "files": [
     {
@@ -238,7 +238,7 @@
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
-      "sha256": "915c0ac61301ff32d61134c9f3bab2bda16ee6f40923c29a4eb4b53482aaf52b"
+      "sha256": "23d03391226656b19577fd4ab0ac0792099be18d3360f81fed2923804da40f79"
     },
     {
       "path": "aura-ui/src/automation/diskWarning.ts",
@@ -2174,11 +2174,11 @@
     },
     {
       "path": "aura-ui/src/voice/replySpeechSelection.d.mts",
-      "sha256": "f007a63c49ec4cdf3939d6f9d8a6582e8c380fbd07c181119f3c4a9355e77526"
+      "sha256": "bda5abb08f10907e005d42e14c1c8c2ac54ef8ee02e9dddfb14ee93bc7b035cc"
     },
     {
       "path": "aura-ui/src/voice/replySpeechSelection.mjs",
-      "sha256": "7d88a77d41e2e397a70a03611406d3de927b11ad008bbec1fdc56c5e90f8c760"
+      "sha256": "bcab700bc4eb6e9e61b38bf264a03e37e7807a04b1bdbe9ff655eee6445d123d"
     },
     {
       "path": "aura-ui/src/voice/reviewedWordEdits.ts",
@@ -2254,7 +2254,7 @@
     },
     {
       "path": "aura-ui/tests/acoustic-formatted-list.test.mjs",
-      "sha256": "2e4be68ab07b577380cc44f5e20b697175026970d556570cbf8554f9e44cc2dc"
+      "sha256": "3237d5ce47b77859ae9345b7da88cbbe1a2521c09d44810e96062fc34abd5b4b"
     },
     {
       "path": "aura-ui/tests/astral-utility-placement.test.mjs",
@@ -2278,7 +2278,7 @@
     },
     {
       "path": "aura-ui/tests/browser/fixtures/live_voice_core.py",
-      "sha256": "9454f75d6529cd2f6b4732b0a776d96e604d5b4411ef9a6a504e3e3a8f0b9f5b"
+      "sha256": "3aea8b4ec4fff01abc2288fd12d4c2d41b25b83310c90551d5b42c602ff622e6"
     },
     {
       "path": "aura-ui/tests/browser/fixtures/portrait_roster_core.py",
@@ -2290,7 +2290,7 @@
     },
     {
       "path": "aura-ui/tests/browser/verified-voice-core.mjs",
-      "sha256": "d8accb7a1af4a60e50eb9231203568d9ec3cc42632a478012469c441412bd985"
+      "sha256": "fa38b47a8d7fcb759c1266eb84f412b5fe0dbc42e3f3d2fae53c832160f050a3"
     },
     {
       "path": "aura-ui/tests/character-detail-viewport.test.mjs",

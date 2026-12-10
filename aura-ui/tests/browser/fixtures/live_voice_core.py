@@ -71,13 +71,18 @@ _INLINE_EMPHASIS_TAIL = "İkisini de kısaca açıklayabilirim."
 _TYPED_STREAM = "Son yanıtını bir daha söyler misin?"
 _TYPED_FIRST = "Yazılı ilk bölüm."
 _TYPED_LAST = " İkinci bölüm de geldi."
+_EMPHATIC = "Kısa bir yanıtla devam edelim mi?"
+_EMPHATIC_FIRST = "Evet!"
+_EMPHATIC_TAIL = "İkinci seçeneğe birlikte bakalım."
 _STANDALONE_TURNS = {
+    _EMPHATIC: (_EMPHATIC_FIRST, _EMPHATIC_TAIL),
     _INLINE_EMPHASIS: (_INLINE_EMPHASIS_FIRST, _INLINE_EMPHASIS_TAIL),
     **{prompt: entry[3:] for prompt, entry in _ORDERED_LISTS.items()},
     _UNCERTAINTY: (_UNCERTAINTY_FIRST, _UNCERTAINTY_TAIL),
     _GREETING: (_GREETING_FIRST, _GREETING_TAIL),
 }
 _ATOMIC = "Adı neydi?"
+_LIMIT_BRIEF = "Kısa yanıt uygun mu?"
 _SILENT_TURN = "Boş ilk sesi sına."
 _SILENT_TEXT = "İlk ses boş."
 _RECOVERY_TURN = "Yeni bir soru soruyorum."
@@ -283,7 +288,7 @@ def daemon(evidence: Observation) -> FastAPI:
             return StreamingResponse(typed_frames(), media_type="application/x-ndjson")
         assert request_body["model"] == MODEL and request_body["think"] is False
         exact_endpoint_request = evidence.native_endpoint_enabled and turn["content"] in (_ENDPOINT_WHOLE, _ENDPOINT_PREFIX)
-        assert turn["role"] == "user" and (exact_endpoint_request or turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, *_STANDALONE_TURNS, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, _STALLED_INTERIM_TURN, _REPLAY_SOURCE, _REPLAY_FOLLOW, _REPLAY_ALIAS, *_CUT_TURNS))
+        assert turn["role"] == "user" and (exact_endpoint_request or turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, *_STANDALONE_TURNS, _ATOMIC, _LIMIT_BRIEF, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, _STALLED_INTERIM_TURN, _REPLAY_SOURCE, _REPLAY_FOLLOW, _REPLAY_ALIAS, *_CUT_TURNS))
         if turn["content"] == _RECOVERY_TURN:
             excluded = (_SILENT_TURN, _SILENT_TEXT, *_CUT_TURNS, _REMOTE_CUT_TEXT,
                         _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL,
@@ -362,12 +367,19 @@ def daemon(evidence: Observation) -> FastAPI:
                 # One already complete provider row, not two packets and
                 # not an incomplete unpunctuated streaming reply.
                 yield b'{"message":{"content":"Misket"},"done":true,"done_reason":"stop"}\n'
+            elif turn["content"] == _LIMIT_BRIEF:
+                # The answer and authenticated token budget terminal arrive
+                # together; the text has no final provider whitespace.
+                yield (json.dumps({"message":{"content":"Hayır."},
+                                   "done":True,"done_reason":"length"}) + "\n").encode()
             elif turn["content"] in _STANDALONE_TURNS:
                 first, tail = _STANDALONE_TURNS[turn["content"]]
                 state = evidence.standalone[turn["content"]]
                 # No case has a complete, stable first boundary yet.
                 kind = turn["content"]
-                if kind in _ORDERED_LISTS:
+                if kind == _EMPHATIC:
+                    parts, boundary, remaining = (first,), " ", tail
+                elif kind in _ORDERED_LISTS:
                     _, marker, peer, _, _ = _ORDERED_LISTS[kind]
                     raw_item = first if marker == "*" else "**" + first + "**"
                     parts = (marker + " " + raw_item, "\r", "\n", *peer, " ")
@@ -455,7 +467,9 @@ class SyntheticRecognition:
                 else _REMOTE_CUT_TURN if first < 1.04 else _DECODE_CUT_TURN if first < 1.08
                 else _REPLACE_TURN if first < 1.15 else _STALLED_INTERIM_TURN if first > 1.242
                 else _REPLAY_ASK if 1.214 < first < 1.226
-                else _REPLAY_ALIAS if 1.226 < first < 1.231 else _RETAIN_TURN}
+                else _REPLAY_ALIAS if 1.226 < first < 1.231
+                else _LIMIT_BRIEF if 1.232 < first < 1.235
+                else _EMPHATIC if 1.235 < first < 1.238 else _RETAIN_TURN}
 
     async def close_session(self, session_id):
         if self.evidence.hold_active_close:
@@ -736,7 +750,7 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     async def release_standalone(selector: str, stage: str, principal=Depends(authenticated_principal)):
         assert principal == "local_owner"
         message = {
-            "uncertainty": _UNCERTAINTY, "greeting": _GREETING, "inline-emphasis": _INLINE_EMPHASIS,
+            "uncertainty": _UNCERTAINTY, "greeting": _GREETING, "inline-emphasis": _INLINE_EMPHASIS, "emphatic": _EMPHATIC,
             **{entry[0]: prompt for prompt, entry in _ORDERED_LISTS.items()},
         }[selector]
         first, _ = _STANDALONE_TURNS[message]
