@@ -19,7 +19,7 @@ sys.path.insert(0, str(SCRIPT.parent))
 from story_actor_godot_preview import ASSETS, OVERLAY_LEAF, encode
 from story_actor_recipe_preflight import MORPHS
 from story_actor_review_launch import (
-    IRIS_LEAF, IRIS_MODEL_SHA, MODEL, MOUTH_BYTES, MOUTH_LEAF, MOUTH_MODEL_SHA, PROJECT_ROOT,
+    CENTRAL_MOUTH_LEAF, IRIS_LEAF, IRIS_MODEL_SHA, MODEL, MOUTH_LEAF, MOUTH_PROFILES, PROJECT_ROOT,
     checked_engine, stage, verify,
 )
 
@@ -124,7 +124,7 @@ def analyze(stdout, approval):
     return record
 
 
-def assert_mouth(record, original):
+def assert_mouth(record, original, leaf):
     report = record.pop("dudak_deneme")
     assert record == original, "optional default retained the exact prior signals, camera and report"
     assert set(report) == {
@@ -132,14 +132,15 @@ def assert_mouth(record, original):
         "ayni_mimik_ve_gecmis", "gorsel_kabul", "notr_degisen_kose", "notr_en_buyuk_metre",
         "acilista_degisen_kose", "acikta_degisen_kose", "gulumsemede_degisen_kose", "mimikler",
     }
-    assert report["glb_sha256"] == MOUTH_MODEL_SHA
+    assert report["glb_sha256"] == MOUTH_PROFILES[leaf][1]
     assert report["gorsel_kabul"] is False
     for invariant in ("ilk_gorunum_ozgun", "geri_donus_ayni_ag", "ayni_iskelet_malzeme",
                       "ayni_iki_kamera", "ayni_mimik_ve_gecmis"):
         assert report[invariant] is True
     assert 180 <= report["notr_degisen_kose"] <= 230
     assert 170 <= report["acilista_degisen_kose"] <= report["notr_degisen_kose"]
-    assert .00060 <= report["notr_en_buyuk_metre"] <= .00065
+    lower, upper = (.00082, .00086) if leaf == CENTRAL_MOUTH_LEAF else (.00060, .00065)
+    assert lower <= report["notr_en_buyuk_metre"] <= upper
     assert report["acikta_degisen_kose"] == report["gulumsemede_degisen_kose"] == 0
     assert set(report["mimikler"]) == MORPHS
     for key, wanted in zip(sorted(MORPHS), [.07,.12,.18,.23,.02,.04,.06], strict=True):
@@ -155,58 +156,67 @@ def local_stamp(path):
     return (stat.st_size, stat.st_ino, stat.st_mtime_ns, sha(path))
 
 
-def mouth_failures(mouth, baseline, chosen, approved, engine, base, out, sandbox):
+def mouth_failures(mouth, baseline, chosen, approved, engine, base, out, sandbox, other=None):
+    leaf = mouth.name
+    size, exact_sha, token = MOUTH_PROFILES[leaf]
+    ending = "-merkez" if leaf == CENTRAL_MOUTH_LEAF else ""
+    sandbox = sandbox / ("dudak" + ending)
+    sandbox.mkdir(mode=0o700)
     from story_actor_review_launch import read_mouth_trial
     picked = sandbox / "dudak-kaynagi"
     picked.mkdir(mode=0o700)
 
     def invoke(leaf, tag, message):
         return call([*base, "--ayrik", str(chosen), "--onay", approved, "--dudak-deneme", str(leaf)],
-                    out, tag, expect=1, message=message)
+                    out, tag + ending, expect=1, message=message)
 
     alternate_name = picked / MODEL
     shutil.copyfile(mouth, alternate_name)
     invoke(alternate_name, "ret-dudak-farkli-ad", "sabit adlı")
-    substitute = picked / MOUTH_LEAF
+    substitute = picked / leaf
     substitute.symlink_to(mouth)
     invoke(substitute, "ret-dudak-baglanti", "normal")
     substitute.unlink()
     substitute.write_bytes(b"glTF" + bytes(8))
     invoke(substitute, "ret-dudak-kisa", "kesin yerel dosya izi")
     with substitute.open("r+b") as candidate:
-        candidate.truncate(MOUTH_BYTES+1)
+        candidate.truncate(size+1)
     invoke(substitute, "ret-dudak-uzun", "izinli boyutta")
+    if other is not None:
+        shutil.copyfile(other, substitute)
+        rejection = "kesin yerel dosya izi" if other.stat().st_size <= size else "izinli boyutta"
+        invoke(substitute, "ret-dudak-yanlis-profil", rejection)
     shutil.copyfile(mouth, substitute)
     with substitute.open("r+b") as candidate:
         candidate.seek(-100, os.SEEK_END)
         byte = candidate.read(1)
         candidate.seek(-100, os.SEEK_END)
         candidate.write(bytes([byte[0]^1]))
-    assert substitute.stat().st_size == MOUTH_BYTES and sha(substitute) != MOUTH_MODEL_SHA
+    assert substitute.stat().st_size == size and sha(substitute) != exact_sha
     invoke(substitute, "ret-dudak-degisen-kimlik", "kesin yerel dosya izi")
-    invoke(chosen / MOUTH_LEAF, "ret-dudak-paket-ici", "paketinin dışında")
+    invoke(chosen / leaf, "ret-dudak-paket-ici", "paketinin dışında")
 
     staged = sandbox / "dogrulanmis-dudak"
     staged.mkdir(mode=0o700)
     verified = verify(chosen, approved)
-    stage(verified, staged, mouth_trial=read_mouth_trial(mouth, verified))
-    assert set(p.name for p in staged.iterdir()) == PROJECT_ROOT | RUNTIME_LEAVES | {MOUTH_LEAF}
-    assert sha(staged / MOUTH_LEAF) == MOUTH_MODEL_SHA
+    stage(verified, staged, mouth_trial=read_mouth_trial(mouth, verified), mouth_leaf=leaf)
+    assert set(p.name for p in staged.iterdir()) == PROJECT_ROOT | RUNTIME_LEAVES | {leaf}
+    assert sha(staged / leaf) == exact_sha
     guard = sandbox / "dudak-motor-verisi"
     guard.mkdir(mode=0o700)
     env = {**os.environ, **dict.fromkeys(("XDG_DATA_HOME","XDG_CACHE_HOME","XDG_CONFIG_HOME",
                                           "HOME","APPDATA","LOCALAPPDATA"), str(guard))}
     native = [str(engine), "--headless", "--audio-driver", "Dummy", "--path", str(staged),
               "--script", "res://review.gd", "--", approved, "kanit"]
-    shutil.copyfile(substitute, staged / MOUTH_LEAF)
-    call([*native, "dudak-denemesi"], out, "motor-ret-degisen-dudak", expect=2,
+    shutil.copyfile(substitute, staged / leaf)
+    call([*native, token], out, "motor-ret-degisen-dudak" + ending, expect=2,
          message="sabit Derin dudak denemesi", env=env)
     # A bad staged optional file has no authority if no option was selected.
-    assert analyze(call(native, out, "motor-ozgun-dudak-tamponu-yok-saydi", env=env), approved) == baseline
-    call([*native, "izinsiz-deneme"], out, "motor-ret-bilinmeyen-kip", expect=2,
+    assert analyze(call(native, out, "motor-ozgun-dudak-tamponu-yok-saydi" + ending, env=env), approved) == baseline
+    call([*native, "izinsiz-deneme"], out, "motor-ret-bilinmeyen-kip" + ending, expect=2,
          message="inceleme kipi", env=env)
-    (staged / MOUTH_LEAF).unlink()
-    call([*native, "dudak-denemesi"], out, "motor-ret-eksik-dudak", expect=2,
+    (staged / leaf).unlink()
+    call([*native, token], out, "motor-ret-eksik-dudak" + ending, expect=2,
          message="sabit Derin dudak denemesi", env=env)
 
 
@@ -229,20 +239,26 @@ def verify_cases(args):
     second = analyze(invoke(chosen, approved, "02-ayni-sinyaller"), approved)
     assert first == second, "two engine launches from the same three leaves must not persist a pose"
     assert "optik_deneme" not in first and "dudak_deneme" not in first, "original launch must not load optional assets"
-    mouth_proof = None
-    if args.dudak_deneme is not None:
-        mouth = args.dudak_deneme.absolute()
+    mouths = {}
+    for pick, leaf in ((args.dudak_deneme, MOUTH_LEAF), (args.merkez_dudak_deneme, CENTRAL_MOUTH_LEAF)):
+        if pick is None:
+            continue
+        mouth = pick.absolute()
         before_mouth = local_stamp(mouth)
-        assert before_mouth[0] == MOUTH_BYTES and before_mouth[-1] == MOUTH_MODEL_SHA
+        size, exact_sha, _ = MOUTH_PROFILES[leaf]
+        assert before_mouth[0] == size and before_mouth[-1] == exact_sha and mouth.name == leaf
         experiment = [*base, "--ayrik", str(chosen), "--onay", approved, "--dudak-deneme", str(mouth)]
-        first_trial = analyze(call(experiment, out, "06-ayni-poz-ayri-dudak"), approved)
-        repeat_trial = analyze(call(experiment, out, "07-tekrar-ayni-poz-ayri-dudak"), approved)
+        suffix = "-merkez" if leaf == CENTRAL_MOUTH_LEAF else ""
+        first_trial = analyze(call(experiment, out, "06-ayni-poz-ayri-dudak" + suffix), approved)
+        repeat_trial = analyze(call(experiment, out, "07-tekrar-ayni-poz-ayri-dudak" + suffix), approved)
         assert first_trial == repeat_trial
-        mouth_proof = assert_mouth(first_trial, first)
+        mouth_proof = assert_mouth(first_trial, first, leaf)
         assert before_mouth == local_stamp(mouth)
         assert "Godot Engine" not in call([*experiment, "--optik-deneme", str(mouth)], out,
-                                          "ret-iki-deneme", expect=2)
-
+                                          "ret-iki-deneme" + suffix, expect=2)
+        assert "Godot Engine" not in call([*experiment, "--dudak-deneme", str(mouth)], out,
+                                          "ret-tekrarlanan-dudak-secimi" + suffix, expect=2)
+        mouths[leaf] = (mouth, before_mouth, mouth_proof)
     optic_proof = None
     if args.optik_deneme is not None:
         optic = args.optik_deneme.absolute()
@@ -392,8 +408,9 @@ def verify_cases(args):
             assert not list(broken.iterdir())
         finally:
             launch_scope.MOUTH_MODULE = genuine_mouth_code
-        if args.dudak_deneme is not None:
-            mouth_failures(mouth, first, chosen, approved, engine, base, out, sandbox)
+        for key, (mouth, _, _) in mouths.items():
+            other = next((entry[0] for leaf, entry in mouths.items() if leaf != key), None)
+            mouth_failures(mouth, first, chosen, approved, engine, base, out, sandbox, other)
         if args.optik_deneme is not None:
             picked = sandbox / "optics"
             picked.mkdir()
@@ -456,10 +473,11 @@ def verify_cases(args):
     if optic_proof is not None:
         out.joinpath("godot-iris-gecisi.json").write_bytes(encode(optic_proof))
         print("AURA_DERIN_IRIS_SWITCH_OK:", IRIS_MODEL_SHA, "aynı rig, iki açı, mimik ve geçmiş; kornea pasif")
-    if mouth_proof is not None:
+    for leaf, (mouth, before_mouth, mouth_proof) in mouths.items():
         assert before_mouth == local_stamp(mouth)
-        out.joinpath("godot-dudak-gecisi.json").write_bytes(encode(mouth_proof))
-        print("AURA_DERIN_MOUTH_SWITCH_OK:", MOUTH_MODEL_SHA, "aynı rig, iki açı, yedi mimik ve geçmiş")
+        proof_leaf = "godot-merkez-dudak-gecisi.json" if leaf == CENTRAL_MOUTH_LEAF else "godot-dudak-gecisi.json"
+        out.joinpath(proof_leaf).write_bytes(encode(mouth_proof))
+        print("AURA_DERIN_MOUTH_SWITCH_OK:", MOUTH_PROFILES[leaf][1], "aynı rig, iki açı, yedi mimik ve geçmiş")
     print("AURA_ONE_REVIEW_CONTROLS_NATIVE_OK:", approved, first["glb_sha256"], "7 mimik, A/B geçmişi, 3 eşlenmiş çift kadraj, 3 bağlı ağız/göz yüzeyi, kaynak değişmedi")
 
 
@@ -471,4 +489,5 @@ if __name__ == "__main__":
     cli.add_argument("--cikti", required=True, type=Path)
     cli.add_argument("--optik-deneme", type=Path)
     cli.add_argument("--dudak-deneme", type=Path)
+    cli.add_argument("--merkez-dudak-deneme", type=Path)
     verify_cases(cli.parse_args())

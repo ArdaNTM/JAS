@@ -209,7 +209,7 @@ func face_region()->AABB:
 
 func _start()->void:
     var args:=OS.get_cmdline_user_args()
-    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2] not in ["iris-denemesi","dudak-denemesi"]):
+    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2] not in ["iris-denemesi","dudak-denemesi","merkez-dudak-denemesi"]):
         fail("Yerel plan onayı ve inceleme kipi gerekli.")
         return
     var figure:=read_model(args[0])
@@ -224,9 +224,13 @@ func _start()->void:
             figure.free()
             fail("Açıkça seçilen sabit Derin iris denemesi doğrulanamadı.")
             return
-    if args.size()==3 and args[2]=="dudak-denemesi":
-        var data:=read_exact(MouthTrial.LEAF,MouthTrial.BYTES,MouthTrial.SHA,MouthTrial.BYTES)
-        if data.is_empty() or not mouth.prepare(selected,data):
+    if args.size()==3 and args[2] in ["dudak-denemesi","merkez-dudak-denemesi"]:
+        var central:=args[2]=="merkez-dudak-denemesi"
+        var leaf:=MouthTrial.CENTRAL_LEAF if central else MouthTrial.LEAF
+        var size:=MouthTrial.CENTRAL_BYTES if central else MouthTrial.BYTES
+        var pin:=MouthTrial.CENTRAL_SHA if central else MouthTrial.SHA
+        var data:=read_exact(leaf,size,pin,size)
+        if data.is_empty() or not mouth.prepare(selected,data,central):
             figure.free()
             fail("Açıkça seçilen sabit Derin dudak denemesi doğrulanamadı.")
             return
@@ -394,7 +398,7 @@ func build_mouth_controls(controls:VBoxContainer)->void:
     mouth_note=Label.new()
     mouth_menu.accessibility_name="Yerel Derin dudak duruşu"
     mouth_menu.add_item("Özgün ağız",0)
-    mouth_menu.add_item("Ayrı dudak duruşu denemesi",1)
+    mouth_menu.add_item("Merkez dudak duruşu denemesi" if mouth.is_central else "Ayrı dudak duruşu denemesi",1)
     mouth_menu.select(0)
     mouth_menu.item_selected.connect(request_mouth)
     controls.add_child(mouth_menu)
@@ -1036,7 +1040,7 @@ func probe_mouth()->Dictionary:
     var weights:Dictionary={}
     for key in NAMES:
         weights[key]={"once":pose[key],"deneme":variant_pose[key],"geri":returned[key]}
-    return {"glb_sha256":MouthTrial.SHA,"ilk_gorunum_ozgun":true,"geri_donus_ayni_ag":true,
+    return {"glb_sha256":mouth.source_pin,"ilk_gorunum_ozgun":true,"geri_donus_ayni_ag":true,
         "ayni_iskelet_malzeme":true,"ayni_iki_kamera":true,"ayni_mimik_ve_gecmis":true,"gorsel_kabul":false,
         "notr_degisen_kose":neutral_change[0],"notr_en_buyuk_metre":neutral_change[1],
         "acilista_degisen_kose":onset_change[0],"acikta_degisen_kose":wide_change[0],
