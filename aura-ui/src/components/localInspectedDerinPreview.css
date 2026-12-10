@@ -1,0 +1,49 @@
+.local-derin-preview {
+  min-inline-size: 0;
+  display: grid;
+  gap: .55rem;
+}
+.local-derin-preview-stage {
+  box-sizing: border-box;
+  overflow: hidden;
+  inline-size: 100%;
+  block-size: clamp(14rem, 45vh, 30rem);
+  border-radius: .65rem;
+  background: #303238;
+  touch-action: pan-y;
+}
+.local-derin-preview-stage[hidden] { display: none; }
+.local-derin-preview-canvas {
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+}
+.local-derin-preview-controls {
+  display: grid;
+  gap: .55rem;
+  padding-block: .6rem;
+}
+.local-derin-preview-controls div[role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.local-derin-preview-controls label {
+  display: grid;
+  max-inline-size: 27rem;
+  gap: .25rem;
+}
+.local-derin-preview-controls input {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-block-size: 2rem;
+}
+.local-derin-preview-controls button[aria-pressed="true"] {
+  outline: 1px solid currentColor;
+  text-decoration: underline;
+}
+@media (forced-colors: active) {
+  .local-derin-preview-controls button[aria-pressed="true"] {
+    outline-color: Highlight;
+  }
+}

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T00:21:27.411840+00:00",
-  "git_commit": "9431b6943557c504504e42cd1802bba95f9b6048",
+  "generated_at": "2026-12-10T00:39:01.119073+00:00",
+  "git_commit": "cfe1b25fea02c05483c0b4a81414c4b8360039cd",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:077b45d3c6342be6e1c629760ce9c0a66a68297653b1e2d7a646106055103e80",
-  "file_count": 1258,
+  "release_digest": "sha256:c9ae101f1c632190479dbc96bb9b1f0aa5e1bdfd022cadf595ca8c820cb9388b",
+  "file_count": 1266,
   "files": [
     {
       "path": ".gitattributes",
@@ -105,6 +105,10 @@
       "sha256": "380de88bd3ffe1e3155cd43dbd0fe6cb1326598ecceceab270e1f475a2ecd865"
     },
     {
+      "path": "aura-ui/scripts/lib/verify-inspected-derin-preview.mjs",
+      "sha256": "21e2dd3a5d1ee359a1f5abb58f1b939d4f70e4901e8d716d94ac7870db163761"
+    },
+    {
       "path": "aura-ui/scripts/local-acoustic-endpoint-evidence.mjs",
       "sha256": "fa0ffd91fd72070cba1ee041ca793cd830a4f0c530f2bb9ba01124596f957ad0"
     },
@@ -122,7 +126,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-single-character-local-artifact.mjs",
-      "sha256": "d55be8f85646af8a223be13f9028587f28735735c74ea6ab5574d3afe1fb0b92"
+      "sha256": "32e53401fd7283ec11d79d700597e08e64aa40c28f1c96a4099ed527bacec5c6"
     },
     {
       "path": "aura-ui/scripts/verify-story-diamond-correction.mjs",
@@ -781,6 +785,14 @@
       "sha256": "f0923d6a8dcee63f5f894e8ecd472a0922c1ea48a2e588431e08915fe33c2884"
     },
     {
+      "path": "aura-ui/src/components/localInspectedDerinPreview.css",
+      "sha256": "c439b28099670eae883729ef9ae735f4e82535f2d6ebe4cdddea13f828f55d75"
+    },
+    {
+      "path": "aura-ui/src/components/LocalInspectedDerinPreview.tsx",
+      "sha256": "e2cfd41c1d28dbd0f6adaedcf6ae7b8330edf780c83e9e6a1d97dac4922f7286"
+    },
+    {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
       "sha256": "2e2ae41c923f54e633625e65a844757b43b0b964d8f9e75983577fe2b70d62d4"
     },
@@ -858,7 +870,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalSingleCharacterArtifactReview.tsx",
-      "sha256": "9cb782f39f935acdfbbfb8b9cf326d99224dda0e831bd0a9c919b259d8ff76e6"
+      "sha256": "a9b05dc53936bebd0c875457616c959258a29ef429e0c3fe4ce68d77d8e7e7af"
     },
     {
       "path": "aura-ui/src/components/LocalSkinnedCharacterPreview.tsx",
@@ -1617,6 +1629,10 @@
       "sha256": "81b202b0286e667223050848637a464df32e416c30806bdb3176aa1e796ce415"
     },
     {
+      "path": "aura-ui/src/spatial/inspectedDerinPreview.ts",
+      "sha256": "436eb7036064122b2a6f0f56668b08410ef0ee375f71f80502ae8833dcba4c78"
+    },
+    {
       "path": "aura-ui/src/spatial/liveSceneHand.ts",
       "sha256": "a3076cf04705e5b58045b291c7b527ea3588c985151fa52e665a5282adb478d2"
     },
@@ -1803,6 +1819,10 @@
     {
       "path": "aura-ui/src/spatial/stackedShelfPlan.ts",
       "sha256": "ac571621547c6147d55193a96f3fd366e80eeba61067a02de76455ee8f4fbe80"
+    },
+    {
+      "path": "aura-ui/src/spatial/startInspectedDerinPreview.ts",
+      "sha256": "dbc0cb1550326e8146e6ea815baf2bc5b6632cf34a428f76b7227d93ab37a1cf"
     },
     {
       "path": "aura-ui/src/spatial/storyBenchDraft.ts",
@@ -2269,6 +2289,10 @@
       "sha256": "113fb47685f6730fe9ce579c089dbb91b98894f1e349f4c425cd5d9c45065a96"
     },
     {
+      "path": "aura-ui/tests/inspected-derin-preview.test.mjs",
+      "sha256": "ced630baaa7355db2c0b262ae378ab6612c898ab8660edaa86b546f4bd8b8678"
+    },
+    {
       "path": "aura-ui/tests/recovery-shell.test.mjs",
       "sha256": "61aabef6e79b896e18c58634c4efa86fa53a9dd1edf153dc8f73dd08fa44160b"
     },
@@ -2461,6 +2485,10 @@
       "sha256": "9b8aaf764647711d581364db72127cef7bfc27132f99f5bfc36fd376786df757"
     },
     {
+      "path": "core/scripts/derive_story_actor_opaque_skin.py",
+      "sha256": "ec92b6f2b858a50983026c5534539e34917862d908e7bac9b8171a9361792796"
+    },
+    {
       "path": "core/scripts/derive_story_actor_oral_glb.py",
       "sha256": "e8e5dc440bda659f6865aa98fac4f36ce2bbdafcc51d9029d44a9a50a883f74d"
     },
@@ -2478,7 +2506,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "abd3dd545a7119a7800b9cbbb9927693943c6f5aa33bacea1c4bc49310a63a1d"
+      "sha256": "5225577b95600f5763426f09a3eb2b019a9f47e3933665564d72f2f2ae9c59c9"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2570,7 +2598,7 @@
     },
     {
       "path": "core/scripts/story_actor_recipe_review_handoff.py",
-      "sha256": "5e376d1db6d2d7d2e9b1d45663505548227c6b05d74e08e61647791df6be390b"
+      "sha256": "152f1b44f5534bf7d30d9ce664b26a598d146ced39e6716985bd090308a1c047"
     },
     {
       "path": "core/scripts/story_bench_blender.py",
@@ -4751,6 +4779,10 @@
     {
       "path": "core/tests/test_story_actor_hair_revision_evidence.py",
       "sha256": "730eebcdb9c2e6c9ba992d4b301bac560b8502e291bdc5f7d509c6335a0a307a"
+    },
+    {
+      "path": "core/tests/test_story_actor_opaque_skin.py",
+      "sha256": "adc3cd04d07e0faad0aca95871c68d97302ee30bb0318be824b360c5aa76981d"
     },
     {
       "path": "core/tests/test_story_actor_oral_revision_evidence.py",

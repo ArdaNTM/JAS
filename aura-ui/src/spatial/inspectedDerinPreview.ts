@@ -1,0 +1,74 @@
+import { inspectCharacterGlbContainer, type CharacterArtifactReceipt, type CharacterArtifactReview } from "./singleCharacterArtifactReview";
+
+export const DERIN_PREVIEW_ASSET = Object.freeze({
+  actor: "derin-kurgu",
+  story: "8df5778b81de6b298b631b116277932e372ca2249e53ea01970f125d52e94d50",
+  receipt: "b56ab1adc9b852192cdae232d8a127d21c604b3850594c19a8001791ce754d69",
+  glb: "e9caf34b7294d3da7a7be23a7d1a83a82f3d9d818496c2b7670d087f526a664d",
+  size: 25_025_456,
+  skin: "Derin • düzenlenebilir insan anatomisi.body",
+  morphs: ["cheekSquintLeft","cheekSquintRight","eyeBlinkLeft","eyeBlinkRight","jawOpen","mouthSmileLeft","mouthSmileRight"],
+});
+
+type FileContents = Pick<File, "name" | "size" | "arrayBuffer">;
+
+export function eligibleDerinPreview(receipt: CharacterArtifactReceipt, proof: CharacterArtifactReview) {
+  return receipt.actor === DERIN_PREVIEW_ASSET.actor
+    && receipt.storySha === DERIN_PREVIEW_ASSET.story
+    && receipt.sha === DERIN_PREVIEW_ASSET.receipt && proof.manifest === receipt.sha
+    && receipt.glb.name === "karakter.glb" && receipt.glb.size === DERIN_PREVIEW_ASSET.size
+    && receipt.glb.hash === DERIN_PREVIEW_ASSET.glb;
+}
+
+export async function readDerinPreview(file: FileContents, receipt: CharacterArtifactReceipt,
+  proof: CharacterArtifactReview, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const fail = () => Error("Etkileşimli görünüm için doğrulanmış tek Derin GLB’si gerekli.");
+  if (!eligibleDerinPreview(receipt, proof)
+      || file.name !== receipt.glb.name || file.size !== DERIN_PREVIEW_ASSET.size || !globalThis.crypto?.subtle) throw fail();
+  const bytes = await file.arrayBuffer();
+  signal.throwIfAborted();
+  if (bytes.byteLength !== file.size) throw fail();
+  const raw = await crypto.subtle.digest("SHA-256", bytes);
+  signal.throwIfAborted();
+  const pin = Array.from(new Uint8Array(raw), b => b.toString(16).padStart(2, "0")).join("");
+  if (pin !== DERIN_PREVIEW_ASSET.glb) throw fail();
+  // This is only after collision-resistant equality to the audited binary.
+  // Never run the Three loader for another user-selected payload.
+  inspectCharacterGlbContainer(bytes);
+  signal.throwIfAborted();
+  return bytes;
+}
+
+export type DerinView = Readonly<{ rotation: number; jaw: number; frame: "yuz" | "govde" }>;
+export const NEUTRAL_DERIN_VIEW: DerinView = Object.freeze({rotation:0, jaw:0, frame:"yuz"});
+export function derinView(rotation: number, jaw: number, frame: unknown): DerinView {
+  return {
+    rotation: Number.isFinite(rotation) ? Math.min(42, Math.max(-42, Math.round(rotation))) : 0,
+    jaw: Number.isFinite(jaw) ? Math.min(48, Math.max(0, Math.round(jaw))) : 0,
+    frame: frame === "govde" ? "govde" : "yuz",
+  };
+}
+
+export function dragDerinOrbit(start: number, x: number, y: number, width: number) {
+  if (![start,x,y,width].every(Number.isFinite) || width<=0 || Math.abs(x)<6 || Math.abs(x)<Math.abs(y)*1.25) return null;
+  return derinView(start + x/Math.max(180,width)*100,0,"yuz").rotation;
+}
+
+export function previewCanvasDimensions(width: number,height: number,scale: number) {
+  const clean=(v:number)=>Number.isFinite(v)?Math.max(1,Math.min(1120,Math.floor(v))):1;
+  const w=clean(width),h=clean(height);
+  const desired=Number.isFinite(scale)?Math.max(1,Math.min(1.5,scale)):1;
+  return {w,h,scale:Math.min(desired,Math.sqrt(844_800/(w*h)))};
+}
+
+export function permitEmbeddedDerinImage(url: string, origin: string) {
+  let parsed: URL;
+  try { parsed = new URL(url); }
+  catch { throw Error("Derin görünümü ayrı kaynak açamaz."); }
+  if (parsed.protocol !== "blob:" || parsed.origin !== origin || parsed.search || parsed.hash
+      || !/^https?:\/\/[^/]+\/[a-f0-9-]{36}$/u.test(parsed.pathname)) {
+    throw Error("Derin görünümü ayrı kaynak açamaz.");
+  }
+  return parsed.href;
+}
