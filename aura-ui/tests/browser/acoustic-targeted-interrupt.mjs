@@ -20,6 +20,8 @@ const wait = async (probe, label) => {
 };
 
 async function verify(negotiated, mode="interrupt") {
+  const testManualQuietCut = mode.startsWith("manual-quiet-cut");
+  const testActiveManualCut = mode === "manual-quiet-cut-active";
   const testObsoleteCutWarning = mode === "obsolete-cut-warning";
   const testFirstSynthesisFailure = mode.startsWith("first-synthesis-");
   const testAcknowledgedAudioFailure = mode.startsWith("acknowledged-audio-");
@@ -52,6 +54,7 @@ async function verify(negotiated, mode="interrupt") {
   let base = preview;
   let held;
   let handshakeCount = 0;
+  const responseTimes = [];
   let browserClosed = false;
   const testCommitted = mode === "committed";
   const testAcknowledgment = mode === "acknowledgment";
@@ -59,7 +62,7 @@ async function verify(negotiated, mode="interrupt") {
   const firstUtterance = testAcknowledgment ? "Olur." : "Hayır.";
   const explanation = testAcknowledgment ? "Önce kısa bir örnekle başlayalım." : "O koşulda farklı çalışır.";
   let releaseBoundary, releaseContinuation;
-  const proxy = testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure ? createServer((incoming, outgoing) => {
+  const proxy = testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure || testManualQuietCut ? createServer((incoming, outgoing) => {
     if (incoming.url === "/api/assistant/respond/stream") {
       incoming.resume();
       handshakeCount++;
@@ -68,7 +71,7 @@ async function verify(negotiated, mode="interrupt") {
       });
       if (handshakeCount === 1) outgoing.on("close", () => { browserClosed = !outgoing.writableEnded; });
       const emit = delta => outgoing.write(JSON.stringify({ delta }) + "\n");
-      if (testFirstSynthesisFailure || testAcknowledgedAudioFailure) {
+      if (testFirstSynthesisFailure || testAcknowledgedAudioFailure || testManualQuietCut) {
         const terminal = () => outgoing.end(JSON.stringify({
           done:true, model:"fixture", finish_reason:"stop", voice_terminal:1,
         }) + "\n");
@@ -172,8 +175,9 @@ async function verify(negotiated, mode="interrupt") {
         const body = req.postDataJSON();
         assert.ok(body.live_voice && body.conversation_only);
         responseTurns.push(body.message);
+        responseTimes.push(performance.now());
         contexts.push(body.history);
-        if (testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure) {
+        if (testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure || testManualQuietCut) {
           assert.equal(await req.headerValue("x-aura-voice-terminal"), "1");
           return route.continue();
         }
@@ -265,6 +269,51 @@ async function verify(negotiated, mode="interrupt") {
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
     const finishLastPlaying = () => page.evaluate(() => window.__voice.outputs.at(-1).onended());
+    if (testManualQuietCut) {
+      await turn("Henüz ses çıkmadı.");
+      await wait(() => speeches.length === 1 && typeof held === "function", "held model requested first speech");
+      const wav = Buffer.from(makeCanonicalPcmWav(300, i => i % 2 ? 750 : -750)).toString("base64");
+      if (testActiveManualCut) {
+        await ready(speeches[0],wav);
+        await page.waitForFunction(() => window.__voice.sources === 1);
+      }
+      assert.equal(await starts(), Number(testActiveManualCut));
+      await cutButton.click();
+      const checkpoint = performance.now();
+      await wait(() => cuts.length === 1 && browserClosed, "manual cut reaches exact scope and cancels held inference");
+      assert.equal(cuts[0].target_speech_request_id,speeches[0].speech_request_id);
+      // A late event from the canceled part cannot clear capture or qualify
+      // as output while the new address is being recognized.
+      await ready(speeches[0],wav);
+      await turn("Şimdi yeni komut.");
+      if (testActiveManualCut || process.argv.includes("--expect-old-manual-quiet-cut")) {
+        await wait(() => discardedEchoes === 2, "old fake (or real) echo tail discards immediate address");
+        assert.deepEqual(responseTurns,["Henüz ses çıkmadı."]);
+        assert.equal(await starts(),Number(testActiveManualCut));
+        await delay(500);
+        await turn("Aralıktan sonra yeni komut.");
+      }
+      await wait(() => speeches.length === 2, "fresh address must reach a distinct synthesis request");
+      assert.deepEqual(responseTurns,["Henüz ses çıkmadı.",testActiveManualCut || discardedEchoes > 1 ?
+        "Aralıktan sonra yeni komut." : "Şimdi yeni komut."]);
+      if (testActiveManualCut || discardedEchoes > 1) {
+        assert.equal(discardedEchoes,2);
+      } else {
+        assert.equal(discardedEchoes,1,"first frame still resets the retired cut epoch");
+      }
+      assert.equal(contexts[1].length,0,"canceled speech must not be used as history");
+      await ready(speeches[1],wav);
+      await page.waitForFunction(previous => window.__voice.sources === previous + 1, Number(testActiveManualCut));
+      releaseCut.resolve();
+      assert.equal(await page.evaluate(() => window.__voice.captures),1);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      console.log(testActiveManualCut
+        ? "PASS manual quiet cut: active playback keeps the echo guard."
+        : discardedEchoes > 1 ? "BASELINE manual quiet cut: no source played, immediate new address was discarded."
+        : `PASS manual quiet cut: fresh address after ${Math.round(responseTimes[1]-checkpoint)} ms; no phantom echo.`);
+      return;
+    }
     if (testAcknowledgedAudioFailure) {
       const firstAck = page.waitForResponse(r => r.url().endsWith("/api/speech/sessions/speak") && r.status() === 200);
       await turn("İlk sesi dene.");
@@ -1007,6 +1056,9 @@ if (process.argv.includes("--first-synthesis-failure-only") ||
   await verify(true, "playback-wake");
 } else if (process.argv.includes("--warm-only")) {
   await verify(true, "warm");
+} else if (process.argv.includes("--manual-quiet-cut-only") || process.argv.includes("--expect-old-manual-quiet-cut")) {
+  await verify(true, "manual-quiet-cut-pending");
+  await verify(true, "manual-quiet-cut-active");
 } else if (process.argv.includes("--acknowledged-audio-failure-only")) {
   for (const mode of ["acknowledged-audio-silent", "acknowledged-audio-malformed", "acknowledged-audio-continuation"]) await verify(true, mode);
 } else if (process.argv.includes("--acknowledgment-only")) {
