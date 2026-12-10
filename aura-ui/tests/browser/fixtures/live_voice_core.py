@@ -319,7 +319,10 @@ def daemon(evidence: Observation) -> FastAPI:
                 spoken = _ENDPOINT_WHOLE_REPLY if turn["content"] == _ENDPOINT_WHOLE else _ENDPOINT_SPLIT_REPLY
                 yield (json.dumps({"message":{"content":spoken}, "done":True,"done_reason":"stop"}) + "\n").encode()
             elif rolling_request:
-                prefix = " ".join(_ROLLING_PARTS) + " Altıncı cümle yarım"
+                if os.getenv("AURA_BROWSER_TEST_VOICE_ROLLING_NUMBERED") == "1":
+                    prefix = "\n".join(f"{i}. **{part}**" for i,part in enumerate(_ROLLING_PARTS,1)) + "\n6. **Altıncı cümle yarım"
+                else:
+                    prefix = " ".join(_ROLLING_PARTS) + " Altıncı cümle yarım"
                 yield (json.dumps({"message":{"content":prefix}}) + "\n").encode()
                 evidence.rolling_prefix_sent.set()
                 try:

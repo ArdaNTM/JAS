@@ -9,6 +9,9 @@ assert.equal(origin.hostname, "127.0.0.1");
 const stock = process.argv.includes("--expect-stock-plateau");
 const legacy = process.argv.includes("--without-targeted-interrupt");
 const plateau = stock || legacy;
+const numbered = process.argv.includes("--numbered-structure");
+const guarded = numbered && plateau;
+assert.ok(!numbered || !process.argv.includes("--reject-first-prepost"));
 const holdFirstAck = process.argv.includes("--hold-first-ack");
 const cutAfterFourth = process.argv.includes("--cut-after-fourth");
 const refusal = process.argv.includes("--reject-first-prepost");
@@ -154,6 +157,24 @@ try {
     await button("Mikrofonu kapat").last().click();
     await wait(async()=>(await data("/api/browser-test/observation")).state==="idle","explicit stop did not close capture");
     console.log(`PASS ${width}: ${stockRefusal?"stock kept the model streaming with no synthesis ticket":"first pre-POST refusal stopped the held model; the next utterance played"}; ${legacy?"legacy":"targeted-capable"}; software only`);
+  }else if(guarded){
+    await heard(1);
+    await finish(0);
+    await delay(120);
+    assert.deepEqual(ttsRequests.map(req=>req.text),parts.slice(0,1));
+    const release=await page.request.post(new URL("/api/browser-test/release-rolling-terminal",origin).href);
+    assert.equal(release.status(),200);
+    await wait(async()=>(await data("/api/browser-test/observation")).rolling_provider_closed,
+      "numbered fixture never supplied its length stop");
+    await delay(160);
+    assert.deepEqual(ttsRequests.map(req=>req.text),parts.slice(0,1),"legacy must not broaden structural authority");
+    assert.equal(steps.length,1);
+    assert.deepEqual(cuts,[]);
+    assert.deepEqual(problems,[]);
+    await stopQuiet?.();
+    await button("Mikrofonu kapat").last().click();
+    await wait(async()=>(await data("/api/browser-test/observation")).state==="idle","explicit stop did not close capture");
+    console.log(`PASS ${width}: numbered legacy/stock stayed at one witnessed unit; software only`);
   }else{
   await wait(()=>ttsRequests.length===3,"three early spoken units were not requested");
   assert.deepEqual(ttsRequests.map(req=>req.text),parts.slice(0,3));

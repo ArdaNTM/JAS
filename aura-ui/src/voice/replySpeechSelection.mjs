@@ -106,14 +106,18 @@ function completedStandaloneParagraph(beginning) {
  * A same-indent peer witnesses a real list rather than a wrapped line. For
  * numbered lists require 1→2 with the same delimiter; decimals and stray
  * ordinals are not authority. Never consume any of the peer. */
-function completedListItem(beginning, allowBriefAnswer) {
-  const match = /^(?:[ \t]*\r?\n){0,4}( {0,3})([*+-]|1[.)]) {1,3}(\S[^\r\n]{0,299})\r?\n/u.exec(beginning);
+/** A list cursor is derived only after an exact peer witnesses the sealed item. */
+export function witnessedAcousticListSpeech(beginning, cursor = null, allowBriefAnswer = true) {
+  const match = /^(?<blank>(?:[ \t]*\r?\n){0,4})(?<indent> {0,3})(?<marker>[*+-]|[1-9]\d?[.)]) {1,3}(?<raw>\S[^\r\n]{0,299})\r?\n/u.exec(beginning.slice(0, 330));
   if (!match) return null;
-  const [, indent, marker, raw] = match;
-  const peer = beginning.slice(match[0].length);
-  const next = marker.length === 2 ? "2" + marker[1] : marker;
-  if (!peer.startsWith(indent + next)) return null;
-  const peerBody = peer.slice(indent.length + next.length);
+  const { blank, indent, marker, raw } = match.groups;
+  const numbered = marker.length > 1, ordinal = numbered ? Number(marker.slice(0, -1)) : 0;
+  if (cursor ? blank || cursor.prefix !== indent + marker : numbered && ordinal !== 1) return null;
+  if (ordinal >= 99) return null;
+  const nextPrefix = indent + (numbered ? String(ordinal + 1) + marker.at(-1) : marker);
+  const peer = beginning.slice(match[0].length, 330);
+  if (!peer.startsWith(nextPrefix)) return null;
+  const peerBody = peer.slice(nextPrefix.length);
   const itemSource = raw.trimEnd();
   const strong = /^\*\*([^*\r\n]+)\*\*$/u.exec(itemSource);
   // Keep the existing plain asterisk path. Other plain list forms are
@@ -128,7 +132,12 @@ function completedListItem(beginning, allowBriefAnswer) {
   const projected = firstStreamSpeech(item + " ", allowBriefAnswer);
   if (!projected || projected.text !== item || projected.consumed !== item.length + 1
       || normalizeSpeechText(match[0]) !== item) return null;
-  return { text: item, consumed: match[0].length };
+  return { text: item, consumed: match[0].length, next: { prefix: nextPrefix } };
+}
+
+function completedListItem(beginning, allowBriefAnswer) {
+  const item = witnessedAcousticListSpeech(beginning, null, allowBriefAnswer);
+  return item ? { text: item.text, consumed: item.consumed } : null;
 }
 
 
@@ -254,13 +263,21 @@ export function completedAcousticSpeech(raw, max = 420) {
 /** Retain only the same conservative leading sentences used by early speech.
  * A validated model length limit is not permission to voice the trailing fragment.
  */
-export function finishVoiceAtLimit(raw, alreadyReserved = 0, allowAcousticBrief = false) {
+export function finishVoiceAtLimit(raw, alreadyReserved = 0, allowAcousticBrief = false, listCursor = null) {
   let end = alreadyReserved;
   const segments = [];
   for (let count = 0; count < 12 && end < raw.length; count++) {
     // At EOF there is no further whitespace token, but a complete final
     // punctuation mark is still usable under the same prefix guard.
     const rest = raw.slice(end);
+    if (listCursor) {
+      const sealed = witnessedAcousticListSpeech(rest, listCursor);
+      if (!sealed) break;
+      end += sealed.consumed;
+      listCursor = sealed.next;
+      segments.push(sealed.text);
+      continue;
+    }
     // A provider can commit one fully punctuated short answer in its limit
     // record, with no trailing space. Use the same exact first acoustic
     // vocabulary; trailing fragments are still ineligible.

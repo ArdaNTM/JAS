@@ -361,6 +361,20 @@ async function main() {
       }],{AURA_BROWSER_TEST_VOICE_ROLLING_WINDOW:"1",AURA_BROWSER_TEST_STABLE_CATALOG:"1"},
         {AURA_TEST_VIEWPORT_WIDTH:String(width)});
     }
+    for(const [w,flavor,flags,expected] of [
+      [390,"normal",[],/five complete units before held terminal/],
+      [1280,"ack",["--hold-first-ack"],/first natural end waited for exact ACK/],
+      [1280,"cut",["--cut-after-fourth"],/exact cut after the fourth clip/],
+      [390,"legacy",["--without-targeted-interrupt"],/numbered legacy\/stock stayed at one witnessed unit/],
+    ]){
+      const id="ses-numarali-"+flavor;
+      await runFixture(id,[{id,path:ownTest+"verified-voice-rolling-window.mjs",
+        args:["--numbered-structure",...flags],expects:expected,
+        fact:"Tam numaralı maddeler, sıradaki başlama kanıtı, kesme ve uyum sınırı."
+      }],{AURA_BROWSER_TEST_VOICE_ROLLING_WINDOW:"1",AURA_BROWSER_TEST_VOICE_ROLLING_NUMBERED:"1",
+        AURA_BROWSER_TEST_STABLE_CATALOG:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(w)});
+    }
+
     for(const [width,legacy] of [[390,false],[1280,false],[1280,true]]){
       const id="gonderilmemis-ilk-ses-"+width+(legacy?"-eski-anlasma":"");
       await runFixture(id,[{

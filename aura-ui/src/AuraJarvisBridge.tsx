@@ -10,7 +10,7 @@ import { observeAcousticTurnTrace, type AcousticClipObservation, type AcousticTu
 import { observeConversationReply, type ConversationReplyProbe, type ConversationReplyTiming, type FirstReplyScheduleEvidence } from "./voice/conversationReplyTiming";
 
 import { firstStreamSpeech } from "./voice/earlyReplySpeech";
-import { completedAcousticSpeech, finishVoiceAtLimit } from "./voice/replySpeechSelection.mjs";
+import { completedAcousticSpeech, finishVoiceAtLimit, witnessedAcousticListSpeech, type AcousticListCursor } from "./voice/replySpeechSelection.mjs";
 import { speechChunks } from "./voice/speechPresentation";
 import { acceptsScopedAcousticReplay, type ScopedAcousticReplay } from "./voice/acousticAnswerReplay";
 
@@ -237,6 +237,7 @@ export default function AuraJarvisBridge({
       let observedDeliveryError: string | null = null;
       let reply = "";
       let consumed = 0;
+      let listCursor: AcousticListCursor | null = null;
       let earlySpeech: Promise<boolean> | null = null;
       let earlySegments = 0;
       let pendingEarlyPlayback = 0;
@@ -246,9 +247,14 @@ export default function AuraJarvisBridge({
       const earlyLimit = liveSessionReply ? 3 : 1;
       function reserveEarlySpeech() {
         while ((rollsWhilePlaying ? pendingEarlyPlayback : earlySegments) < earlyLimit && speechEnabled()) {
-          const initial = firstStreamSpeech(reply.slice(consumed), liveSessionReply && earlySegments === 0,
-            liveSessionReply && earlySegments === 0 && Boolean(replyProbe?.acousticCapture));
+          const rest = reply.slice(consumed);
+          const sealed = rollsWhilePlaying && (earlySegments === 0 || listCursor)
+            ? witnessedAcousticListSpeech(rest, listCursor) : null;
+          const initial = sealed ?? (listCursor ? null : firstStreamSpeech(rest,
+            liveSessionReply && earlySegments === 0,
+            liveSessionReply && earlySegments === 0 && Boolean(replyProbe?.acousticCapture)));
           if (!initial) break;
+          listCursor = sealed?.next ?? null;
           consumed += initial.consumed;
           earlySegments++;
           if (rollsWhilePlaying) pendingEarlyPlayback++;
@@ -323,7 +329,7 @@ export default function AuraJarvisBridge({
         if (!reachedLimit) replyTiming?.completeText();
         else replyTiming?.limitText();
         inferred = true;
-        const limited = reachedLimit ? finishVoiceAtLimit(reply, consumed, Boolean(liveSessionReply && replyProbe?.acousticCapture)) : null;
+        const limited = reachedLimit ? finishVoiceAtLimit(reply, consumed, Boolean(liveSessionReply && replyProbe?.acousticCapture), listCursor) : null;
         if (limited && replyProbe) onVoiceLimit?.(replyProbe, limited.completePrefix);
         if (earlySpeech && !await earlySpeech && speechEnabled()) {
           throw new Error("İlk cümle seslendirilemedi.");
