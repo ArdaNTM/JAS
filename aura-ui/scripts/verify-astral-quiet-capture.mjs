@@ -140,6 +140,7 @@ for (const [width,height,touch] of cases) {
           assert.equal(active,true,"after the focused menu is removed at zoom, keyboard can reach the visible sole Stop");
           assert.equal(small.stopCount,1);
           assert.deepEqual(await checks(),[1,0],"focus must not stop or restart capture");
+          assert.deepEqual(posts,[],"automatic focus must not send captured data");
         } else await stop.focus();
         await page.keyboard.press("Enter");
         await page.waitForFunction(()=>window.mock.releases===1);
@@ -149,7 +150,8 @@ for (const [width,height,touch] of cases) {
           assert.deepEqual(await checks(),[1,1]);
           assert.deepEqual(errors,[]);
           assert.deepEqual(external,[]);
-          assert.deepEqual(posts,[]);
+          assert.ok(posts.length<=1 && posts.every(path=>path==="/api/speech/transcribe"),
+            "Enter may submit only the one recorded take for local text review, never a response or task");
           console.log("PASS 390: zoom dismisses focused menu and transfers focus to visible sole Stop without panning or activating it");
         }
         if (!baselinePrivacy) console.log("PASS 390: no usable settings lane; one reachable Stop releases one synthetic track");
