@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T04:15:57.749838+00:00",
-  "git_commit": "ccd3f9f1b23d47c67b94af396a7903bcef729b69",
+  "generated_at": "2026-12-10T04:44:51.148830+00:00",
+  "git_commit": "dbf113c19a62a6dfdd0f350032c6ba0fe63fd911",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7a7d797c2f7ec877d92c7b6a77fb0397f5b5d14cab3fe2c5e55fd38e60f58e0d",
-  "file_count": 1285,
+  "release_digest": "sha256:52ba881065ad2bbc11d3217255cdf2ee3e485ac8649787db64ac5a745125f88b",
+  "file_count": 1287,
   "files": [
     {
       "path": ".gitattributes",
@@ -2526,7 +2526,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "a65e9e76b896000097c57cf251fa383435e31ba7ee66cd5114eb81573507485c"
+      "sha256": "cc8e5ba66531cf96d840393aab8046d5db002d070cf9d663403552e0a2eaa939"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2633,6 +2633,10 @@
       "sha256": "9fe072d4fe65d0f62a4d3fd1f165189817407feed4f0bc90965591d2118b6a75"
     },
     {
+      "path": "core/scripts/story_actor_review/hair_trial.gd",
+      "sha256": "5f2dedc3db2b02d3d294ace613c31223026937dfa982bca62e3a85384d3f11dc"
+    },
+    {
       "path": "core/scripts/story_actor_review/iris_trial.gd",
       "sha256": "573405e012c58103f346b0e6b78efd37edd943ed9bbb5f4e0c2c71ca7f930521"
     },
@@ -2646,11 +2650,11 @@
     },
     {
       "path": "core/scripts/story_actor_review/review.gd",
-      "sha256": "be6bfabcad41e3127a105d8a9d1e0d6734b2c58f31728cc45d20523a1560cc44"
+      "sha256": "d9a3e0255f9473cb53664bf5984b7feea91c10d52b71de8d9d6583887cf80737"
     },
     {
       "path": "core/scripts/story_actor_review_launch.py",
-      "sha256": "f78323c03536799cd844a5c88df8becc1a1cb55bc2a17e58a3808be5e2380373"
+      "sha256": "48dbb884bb99cad3e782f3a473554a6b0706ce3b66fe5250ace4494ef208a45d"
     },
     {
       "path": "core/scripts/story_bench_blender.py",
@@ -4701,6 +4705,10 @@
       "sha256": "d2baff40a29623b20a250ef2d95fa7cfab9477592998c30054d48179bc32871e"
     },
     {
+      "path": "core/tests/probe_story_actor_hair_graphical.gd",
+      "sha256": "c89586f997c71b4845daaa45b415969a18c1e237db3d1fb63b99d344c9f169e3"
+    },
+    {
       "path": "core/tests/probe_story_actor_pose_memory.gd",
       "sha256": "b621e9153896be71c924261fd2095430079bb4e16408f7b90b3b5d04cbe50c53"
     },
@@ -4930,7 +4938,7 @@
     },
     {
       "path": "core/tests/verify_story_actor_review_controls_native.py",
-      "sha256": "07c8551a95ffe1b2e6ccd026a2e71fb25342e1e3c847b529d3090db100ffce70"
+      "sha256": "74065205b687b402bff838e49387d9937905a131c92989005485a19059df6850"
     },
     {
       "path": "core/tests/verify_story_ear_finish_blender.py",

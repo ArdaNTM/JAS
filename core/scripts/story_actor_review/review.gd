@@ -20,6 +20,7 @@ const PoseModel=preload("res://pose_memory.gd")
 const CloseupModel=preload("res://closeup_views.gd")
 const IrisTrial=preload("res://iris_trial.gd")
 const MouthTrial=preload("res://mouth_trial.gd")
+const HairTrial=preload("res://hair_trial.gd")
 const CLOSEUPS:Array[String]=["yuz","goz","agiz"]
 const CLOSEUP_LABELS:Array[String]=["Yüz","Gözler","Ağız"]
 const WORKING:=0
@@ -76,6 +77,9 @@ var optic_note:Label
 var mouth:=MouthTrial.new()
 var mouth_menu:OptionButton
 var mouth_note:Label
+var hair:=HairTrial.new()
+var hair_menu:OptionButton
+var hair_note:Label
 
 func _initialize() -> void:
     call_deferred("_start")
@@ -209,7 +213,7 @@ func face_region()->AABB:
 
 func _start()->void:
     var args:=OS.get_cmdline_user_args()
-    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2] not in ["iris-denemesi","dudak-denemesi","merkez-dudak-denemesi"]):
+    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2] not in ["iris-denemesi","dudak-denemesi","merkez-dudak-denemesi","sac-denemesi"]):
         fail("Yerel plan onayı ve inceleme kipi gerekli.")
         return
     var figure:=read_model(args[0])
@@ -233,6 +237,12 @@ func _start()->void:
         if data.is_empty() or not mouth.prepare(selected,data,central):
             figure.free()
             fail("Açıkça seçilen sabit Derin dudak denemesi doğrulanamadı.")
+            return
+    if args.size()==3 and args[2]=="sac-denemesi":
+        var atlas:=read_exact(HairTrial.LEAF,HairTrial.BYTES,HairTrial.SHA,HairTrial.BYTES)
+        if atlas.is_empty() or not hair.prepare(figure,atlas):
+            figure.free()
+            fail("Açıkça seçilen sabit Derin saç çizgisi denemesi doğrulanamadı.")
             return
     if not build(figure):
         fail("Derin yüzünün onaylı ön yönü ve kadrajı bulunamadı.")
@@ -306,7 +316,7 @@ func build(figure:Node3D)->bool:
     var scroll:=ScrollContainer.new()
     scroll.custom_minimum_size.x=344.
     scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-    if optic.target!=null or mouth.target!=null:
+    if optic.target!=null or mouth.target!=null or hair.target!=null:
         # Keep the material selector reachable when the user has scrolled
         # to a pose or paired close-up lower down the same sidebar.
         var sidebar:=VBoxContainer.new()
@@ -316,6 +326,8 @@ func build(figure:Node3D)->bool:
             build_optic_controls(sidebar)
         if mouth.target!=null:
             build_mouth_controls(sidebar)
+        if hair.target!=null:
+            build_hair_controls(sidebar)
         scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
         sidebar.add_child(scroll)
     else:
@@ -391,6 +403,32 @@ func request_optic(index:int)->void:
     optic_menu.select(index)
     optic_note.text=("Kahverengi iris denemesi seçili; kornea pasif." if optic.changed else
         "Özgün göz seçili. Poz ve ışık, iki malzemede aynı kalır.")
+
+func build_hair_controls(controls:VBoxContainer)->void:
+    label(controls,"Saç çizgisini karşılaştır")
+    hair_menu=OptionButton.new()
+    hair_note=Label.new()
+    hair_menu.accessibility_name="Yerel Derin saç çizgisi"
+    hair_menu.add_item("Özgün saç",0)
+    hair_menu.add_item("Şakak geçişi denemesi",1)
+    hair_menu.select(0)
+    hair_menu.item_selected.connect(request_hair)
+    controls.add_child(hair_menu)
+    hair_note.text="Özgün saç seçili. İki görünümde de saç ağı aynı."
+    hair_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    controls.add_child(hair_note)
+
+func request_hair(index:int)->void:
+    if index not in [0,1] or memory.active_drag():
+        hair_menu.select(1 if hair.changed else 0)
+        return
+    if not hair.select_variant(index==1):
+        hair_menu.select(1 if hair.changed else 0)
+        hair_note.text="Saç çizgisi değiştirilemedi; son görünüm korundu."
+        return
+    hair_menu.select(index)
+    hair_note.text=("Şakak geçişi seçili. İskelet, ifade ve ışık aynı."
+        if hair.changed else "Özgün saç seçili. İki görünümde de saç ağı aynı.")
 
 func build_mouth_controls(controls:VBoxContainer)->void:
     label(controls,"Dudak duruşunu karşılaştır")
@@ -903,6 +941,12 @@ func probe(plan_pin:String)->void:
         if mouth_report.is_empty():
             fail("Dudak duruşu aynı rig, kadraj ve mimiği korumadı.")
             return
+    var hair_report:Dictionary={}
+    if hair.target!=null:
+        hair_report=await probe_hair()
+        if hair_report.is_empty():
+            fail("Saç çizgisi geçişi aynı rig, kadraj ve mimiği korumadı.")
+            return
     var camera_xyz:=func(v:Vector3):return [v.x,v.y,v.z]
     var result:Dictionary={
         "plan_sha256":plan_pin,"glb_sha256":MODEL_SHA,"kontroller":records,"sinyaller":singles,"poz_gecmisi":journal,"esli_yakin_plan":comparison,
@@ -915,6 +959,8 @@ func probe(plan_pin:String)->void:
         result["optik_deneme"]=optic_report
     if not mouth_report.is_empty():
         result["dudak_deneme"]=mouth_report
+    if not hair_report.is_empty():
+        result["sac_deneme"]=hair_report
     print("AURA_DERIN_GODOT_KONTROL ",JSON.stringify(result))
     quit(0)
 
@@ -1045,6 +1091,52 @@ func probe_mouth()->Dictionary:
         "notr_degisen_kose":neutral_change[0],"notr_en_buyuk_metre":neutral_change[1],
         "acilista_degisen_kose":onset_change[0],"acikta_degisen_kose":wide_change[0],
         "gulumsemede_degisen_kose":smile_change[0],"mimikler":weights}
+
+func probe_hair()->Dictionary:
+    var model:=hair.target
+    if hair.changed or hair_menu.selected!=0 or model.get_surface_override_material(0)!=null:
+        return {}
+    if not pair_enabled:
+        pairing.button_pressed=true
+    request_closeup(0)
+    (sliders["jawOpen"] as HSlider).value=.21
+    (sliders["eyeBlinkRight"] as HSlider).value=.29
+    await process_frame
+    var front:=camera.transform
+    var side:=side_camera.transform
+    var posed:=snapshot()
+    var companions:=attached_snapshot()
+    var state:=memory.values()
+    var past:=memory.undo_depth()
+    var future:=memory.redo_depth()
+    var recorded_a:=memory.slot("A")
+    var recorded_b:=memory.slot("B")
+    var skin:=model.skin
+    var route:=model.skeleton
+    var world:=model.get_world_3d()
+    hair_menu.item_selected.emit(1)
+    await process_frame
+    if (not hair.changed or hair_menu.selected!=1 or model.get_active_material(0)!=hair.alternate
+        or hair.original.albedo_texture==hair.alternate.albedo_texture
+        or hair.original.normal_texture!=hair.alternate.normal_texture
+        or hair.original.roughness_texture!=hair.alternate.roughness_texture
+        or hair.original.transparency!=hair.alternate.transparency or not snapshot_equal(posed,snapshot())):
+        return {}
+    hair_menu.item_selected.emit(-1)
+    if not hair.changed or hair_menu.selected!=1:
+        return {}
+    hair_menu.item_selected.emit(0)
+    await process_frame
+    if (hair.changed or hair_menu.selected!=0 or model.get_surface_override_material(0)!=null
+        or model.get_active_material(0)!=hair.original or model.mesh!=hair.original_mesh
+        or model.skin!=skin or model.skeleton!=route or model.get_world_3d()!=world
+        or camera.transform!=front or side_camera.transform!=side
+        or not snapshot_equal(posed,snapshot()) or attached_snapshot()!=companions
+        or memory.values()!=state or past!=memory.undo_depth() or future!=memory.redo_depth()
+        or memory.slot("A")!=recorded_a or memory.slot("B")!=recorded_b):
+        return {}
+    return {"png_sha256":HairTrial.SHA,"ilk_gorunum_ozgun":true,"geri_donus_ayni_malzeme":true,
+        "ayni_ag_ve_iskelet":true,"ayni_iki_kamera":true,"ayni_mimik_ve_gecmis":true,"gorsel_kabul":false}
 
 func probe_optic()->Dictionary:
     if optic.changed or optic.target.mesh!=optic.original or optic_menu.selected!=0 or optic_menu.get_parent() is ScrollContainer:
