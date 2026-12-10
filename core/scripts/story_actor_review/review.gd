@@ -18,6 +18,7 @@ const QUARTER := 1
 
 const PoseModel=preload("res://pose_memory.gd")
 const CloseupModel=preload("res://closeup_views.gd")
+const IrisTrial=preload("res://iris_trial.gd")
 const CLOSEUPS:Array[String]=["yuz","goz","agiz"]
 const CLOSEUP_LABELS:Array[String]=["Yüz","Gözler","Ağız"]
 const WORKING:=0
@@ -68,6 +69,9 @@ var front_title:=Label.new()
 var side_pane:=VBoxContainer.new()
 var side_window:=SubViewport.new()
 var side_camera:=Camera3D.new()
+var optic:=IrisTrial.new()
+var optic_menu:OptionButton
+var optic_note:Label
 
 func _initialize() -> void:
     call_deferred("_start")
@@ -201,7 +205,7 @@ func face_region()->AABB:
 
 func _start()->void:
     var args:=OS.get_cmdline_user_args()
-    if args.size()!=2 or args[0].length()!=64 or not ["incele","kanit"].has(args[1]):
+    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2]!="iris-denemesi"):
         fail("Yerel plan onayı ve inceleme kipi gerekli.")
         return
     var figure:=read_model(args[0])
@@ -210,6 +214,12 @@ func _start()->void:
             figure.free()
         fail("Kesin Derin paketi veya yedi yerel mimik doğrulanamadı.")
         return
+    if args.size()==3:
+        var bytes:=read_exact(IrisTrial.LEAF,IrisTrial.BYTES,IrisTrial.SHA,IrisTrial.BYTES)
+        if bytes.is_empty() or not optic.prepare(figure,bytes):
+            figure.free()
+            fail("Açıkça seçilen sabit Derin iris denemesi doğrulanamadı.")
+            return
     if not build(figure):
         fail("Derin yüzünün onaylı ön yönü ve kadrajı bulunamadı.")
         return
@@ -282,7 +292,17 @@ func build(figure:Node3D)->bool:
     var scroll:=ScrollContainer.new()
     scroll.custom_minimum_size.x=344.
     scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-    layout.add_child(scroll)
+    if optic.target!=null:
+        # Keep the material selector reachable when the user has scrolled
+        # to a pose or paired close-up lower down the same sidebar.
+        var sidebar:=VBoxContainer.new()
+        sidebar.custom_minimum_size.x=344.
+        layout.add_child(sidebar)
+        build_optic_controls(sidebar)
+        scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+        sidebar.add_child(scroll)
+    else:
+        layout.add_child(scroll)
     var controls:=VBoxContainer.new()
     controls.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     scroll.add_child(controls)
@@ -328,6 +348,32 @@ func build(figure:Node3D)->bool:
     close.pressed.connect(func(): quit(0))
     controls.add_child(close)
     return true
+
+func build_optic_controls(controls:VBoxContainer)->void:
+    label(controls,"Göz malzemesini karşılaştır")
+    optic_menu=OptionButton.new()
+    optic_note=Label.new()
+    optic_menu.accessibility_name="Yerel Derin göz malzemesi"
+    optic_menu.add_item("Özgün göz",0)
+    optic_menu.add_item("Ayrı kahverengi iris denemesi",1)
+    optic_menu.select(0)
+    optic_menu.item_selected.connect(request_optic)
+    controls.add_child(optic_menu)
+    optic_note.text="Özgün göz seçili. Poz ve ışık, iki malzemede aynı kalır."
+    optic_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    controls.add_child(optic_note)
+
+func request_optic(index:int)->void:
+    if index not in [0,1] or memory.active_drag():
+        optic_menu.select(1 if optic.changed else 0)
+        return
+    if not optic.select_variant(index==1):
+        optic_menu.select(1 if optic.changed else 0)
+        optic_note.text="Göz denemesi değiştirilemedi."
+        return
+    optic_menu.select(index)
+    optic_note.text=("Kahverengi iris denemesi seçili; kornea pasif." if optic.changed else
+        "Özgün göz seçili. Poz ve ışık, iki malzemede aynı kalır.")
 
 func prepare_second_view(group:HBoxContainer,original:SubViewport)->void:
     side_pane.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -777,15 +823,67 @@ func probe(plan_pin:String)->void:
     if comparison.is_empty():
         fail("Eşlenmiş iki açı, yüz bölgeleri veya kesin poz geri dönüşü doğrulanamadı.")
         return
+    var optic_report:Dictionary={}
+    if optic.target!=null:
+        optic_report=await probe_optic()
+        if optic_report.is_empty():
+            fail("Göz geçişi aynı rig, kadraj ve mimiği korumadı.")
+            return
     var camera_xyz:=func(v:Vector3):return [v.x,v.y,v.z]
-    print("AURA_DERIN_GODOT_KONTROL ",JSON.stringify({
+    var result:Dictionary={
         "plan_sha256":plan_pin,"glb_sha256":MODEL_SHA,"kontroller":records,"sinyaller":singles,"poz_gecmisi":journal,"esli_yakin_plan":comparison,
         "notr_koseler":neutral.size(),"onceki_kadraj":camera_xyz.call(before.origin),
         "uc_ceyrek_kadraj":camera_xyz.call(quarter),"yerel_onizleme":true,"sahne_kaydi":false,
         "yuz_merkezi":camera_xyz.call(authored_face.get_center()),"yuz_boyutu":camera_xyz.call(authored_face.size),
         "beden_merkezi":camera_xyz.call(whole_actor.get_center()),"yuz_izdusumu_on":straight,"yuz_izdusumu_sol":related,
-    }))
+    }
+    if not optic_report.is_empty():
+        result["optik_deneme"]=optic_report
+    print("AURA_DERIN_GODOT_KONTROL ",JSON.stringify(result))
     quit(0)
+
+func probe_optic()->Dictionary:
+    if optic.changed or optic.target.mesh!=optic.original or optic_menu.selected!=0 or optic_menu.get_parent() is ScrollContainer:
+        return {}
+    if not pair_enabled:
+        pairing.button_pressed=true
+    request_closeup(1)
+    var jaw:=sliders["jawOpen"] as HSlider
+    var blink:=sliders["eyeBlinkRight"] as HSlider
+    jaw.value=.21
+    blink.value=.29
+    await process_frame
+    var front:=camera.transform
+    var side:=side_camera.transform
+    var initial_pose:=snapshot()
+    var siblings:=attached_snapshot()
+    var state:=memory.values()
+    var past:=memory.undo_depth()
+    var next:=memory.redo_depth()
+    var skin:=optic.target.skin
+    var world:=optic.target.get_world_3d()
+    optic_menu.item_selected.emit(1)
+    await process_frame
+    if (not optic.changed or optic.target.mesh!=optic.alternate or optic_menu.selected!=1
+        or optic.target.skin!=skin or optic.target.get_world_3d()!=world
+        or camera.transform!=front or side_camera.transform!=side
+        or not snapshot_equal(initial_pose,snapshot()) or attached_snapshot()!=siblings
+        or memory.values()!=state or past!=memory.undo_depth() or next!=memory.redo_depth()
+        or not is_equal_approx(jaw.value,.21) or not is_equal_approx(blink.value,.29)):
+        return {}
+    optic_menu.item_selected.emit(-1)
+    if not optic.changed or optic_menu.selected!=1:
+        return {}
+    optic_menu.item_selected.emit(0)
+    await process_frame
+    if (optic.changed or optic.target.mesh!=optic.original or optic_menu.selected!=0
+        or not snapshot_equal(initial_pose,snapshot()) or attached_snapshot()!=siblings
+        or camera.transform!=front or side_camera.transform!=side
+        or memory.values()!=state or past!=memory.undo_depth() or next!=memory.redo_depth()):
+        return {}
+    return {"onceki_yuzey":1,"deneme_yuzeyi":2,"ilk_gorunum_ozgun":true,"geri_donus_ayni_ag":true,
+        "ayni_iskelet":true,"ayni_iki_kamera":true,"ayni_mimik_ve_gecmis":true,"kornea_pasif":true,
+        "glb_sha256":IrisTrial.SHA,"gorsel_kabul":false}
 
 # This witness uses the same Controls, labels, signals and baked mesh as the
 # interactive review. The only test reset starts a clean in-memory journal.
