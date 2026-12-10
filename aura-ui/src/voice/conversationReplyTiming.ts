@@ -1,5 +1,7 @@
 export type AcousticReplyCapture = {
   quietTailMs: 500 | 700;
+  /** Private capture-scoped negotiated playback authority, never telemetry. */
+  targetedInterrupt?: true;
   endFrameReceivedAt: number;
   finalPcmReceivedAt: number;
   finalPcmDispatchedAt?: number;
