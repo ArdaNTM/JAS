@@ -315,7 +315,10 @@ async function main() {
         id:"yerel-ses-sonraki-hitap-"+width,path:ownTest+"acoustic-native-turn-recovery.mjs",
         expects:new RegExp("PASS "+width+": native failure reset fences old PCM"),
         fact:"Doğrulanan yerel isteğin hatası sonrası eski ses gitmez, yeni kesin hitap aynı açık oturumda çalışır.",
-      }],{AURA_BROWSER_TEST_NATIVE_TURN_RECOVERY:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(width)});
+      // Synthetic catalog drift is deliberately exercised by the main fixture,
+      // not during the two explicit starts in this provider-loss scenario.
+      }],{AURA_BROWSER_TEST_NATIVE_TURN_RECOVERY:"1",AURA_BROWSER_TEST_STABLE_CATALOG:"1"},
+        {AURA_TEST_VIEWPORT_WIDTH:String(width)});
     }
     for(const width of [390,1280]){
       await runFixture("akustik-uc-"+width,[{

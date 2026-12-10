@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T03:17:21.384371+00:00",
-  "git_commit": "7ef175bb88f4194ea9c61bca95b58c422db971ae",
+  "generated_at": "2026-12-10T03:21:14.965171+00:00",
+  "git_commit": "102eb5bd706dc36803cbbc9cf674496cd1eb42fa",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:73e33e59f70aeefe426b997779f33f0fc73f6b68bd9c7f1c56eaa4cc585621f9",
+  "release_digest": "sha256:3324a7707e87ba470406b28f92520107e5c8af6628ddcde66c4c8e5253bf19f9",
   "file_count": 1280,
   "files": [
     {
@@ -186,7 +186,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "4f4d531a6c9dd22c7dc917fac536bbe3d674be5878ba12ee7297205f89fcdd28"
+      "sha256": "106fa3799d91894a90c169d1cb528dad491d4ad4258e53c224f7145db54f25e0"
     },
     {
       "path": "aura-ui/src/api/client.ts",
