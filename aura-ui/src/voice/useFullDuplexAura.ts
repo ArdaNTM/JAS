@@ -527,6 +527,7 @@ export function useFullDuplexAura(
           setBrowserAudioScheduling(timing);
           measurement?.announce({
             eventAt: receivedAt,
+            ...(measurement.firstAcousticClip ? { exactAcoustic: true } : {}),
             signalOffsetMs: timing?.estimatedSignalOffsetMs,
             skippedLeadInMs: timing?.skippedLeadInMs,
             plannedLeadMs: timing?.acousticClock?.handoffRelativeToPlanMs === undefined
