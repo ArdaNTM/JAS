@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T05:13:02.591433+00:00",
-  "git_commit": "500b0aa76f7187298f3ff18333e89eec43e1a344",
+  "generated_at": "2026-12-10T05:39:23.219437+00:00",
+  "git_commit": "1a533c446ee5b14260ec4c2865d571748852fbe1",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:489b36a5054d61c6039711d47b3296ab46e42a7e89b68ef98f49bd08772e378e",
-  "file_count": 1279,
+  "release_digest": "sha256:ffcdcf5308cab44620b32612d3a7ad7fba29d8b8b87d29b652c73d7a352a00da",
+  "file_count": 1280,
   "files": [
     {
       "path": ".gitattributes",
@@ -129,6 +129,10 @@
       "sha256": "bbe5766c9e611d4f86840fffd6a1c08ec014711073ce04fda8a53977a7cc73d1"
     },
     {
+      "path": "aura-ui/scripts/verify-astral-writer-crest-reentry.mjs",
+      "sha256": "346d7e990ccd7dea9bf87c897f72d4f9f8187c90d3f02040865da549ee6aefa6"
+    },
+    {
       "path": "aura-ui/scripts/verify-astral-writer-pending-focus.mjs",
       "sha256": "d0fc241322672217121da4f32bc654c265423367ec97019ae3d37f4aaba4a5d0"
     },
@@ -202,7 +206,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "6091b25adfd06d49b1b5d4989ac49c1c29fc56c166892e4ef2bdeb3e50145c96"
+      "sha256": "42da346bf72844d3af1f07845b786bbbbb39edd26ae717065ddd635d6933c314"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -2542,7 +2546,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "5df35da61a17cf1582a3b9d3a2ab9714d9805a590b43c72d0957f3ff51ae735f"
+      "sha256": "fce9b2a0a04e06cd4f9ec307253eb87adf50be0e199f63a59edb40208a1395a5"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
