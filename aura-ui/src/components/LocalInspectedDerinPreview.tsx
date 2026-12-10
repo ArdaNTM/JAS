@@ -1,6 +1,7 @@
 import {useContext,useLayoutEffect,useRef,useState} from "react";
 import {DrawerImageVisibility} from "./drawerImageVisibility";
 import {dragDerinOrbit,derinView,eligibleDerinPreview,NEUTRAL_DERIN_VIEW,type DerinView} from "../spatial/inspectedDerinPreview";
+import LocalDerinSkinMaterialStudy from "./LocalDerinSkinMaterialStudy";
 import type {InspectedDerinSession} from "../spatial/startInspectedDerinPreview";
 import type {CharacterArtifactReceipt,CharacterArtifactReview} from "../spatial/singleCharacterArtifactReview";
 import "./localInspectedDerinPreview.css";
@@ -18,6 +19,8 @@ export default function LocalInspectedDerinPreview(props:Props) {
   return <section aria-label="Derin’in etkileşimli incelemesi" className="local-derin-preview">
     {eligibleDerinPreview(props.receipt,props.proof)==="giysi"&&
       <p>Bu GLB’de ayakkabı ve giysinin çizimi düzeltildi. Blender kaynağı ve portre görüntüleri önceki doğrulanmış teslimden.</p>}
+    {eligibleDerinPreview(props.receipt,props.proof)==="ten-denemesi"&&
+      <p>Bu teslim Derin’in bölgesel ten rengi ve pürüz denemesidir. Önceki ciltle aynı pozda karşılaştırılabilir.</p>}
     {!open || !visible ? <button type="button" ref={openButton} disabled={!visible} className="astral-pill"
       onClick={()=>setOpen(true)}>Derin’i 3B olarak incele</button> : <PreviewPanel {...props} close={close}/>}
   </section>;
@@ -104,5 +107,6 @@ function PreviewPanel({file,receipt,proof,close}:Props&{close:()=>void}) {
       </label>
       <button type="button" className="astral-pill" onClick={()=>display(NEUTRAL_DERIN_VIEW)}>Nötr görünüme dön</button>
     </div>}
+    {state==="ready"&&session.current?.skinStudy&&<LocalDerinSkinMaterialStudy study={session.current.skinStudy}/>}
   </div>;
 }

@@ -7,6 +7,7 @@ import {tmpdir} from "node:os";
 import {pathToFileURL} from "node:url";
 import {verifyDerinExpressionPair} from "./lib/verify-derin-expression-pair.mjs";
 import {verifyDerinPreview,collectClothingCheckpoint,compareClothingPaint,isCorrectedClothingGlb} from "./lib/verify-inspected-derin-preview.mjs";
+import {verifyDerinSkinStudy,SKIN_STUDY_SHA} from "./lib/verify-derin-skin-material-study.mjs";
 import {pngChunk} from "../tests/fixtures/portrait-docket-png.mjs";
 const origin=new URL(process.env.AURA_PREVIEW_URL);
 assert.equal(origin.protocol,"http:");assert.equal(origin.hostname,"127.0.0.1");
@@ -23,6 +24,8 @@ const stockClothing=priorClothingDirectory&&isCorrectedClothingGlb(glb) ? await 
   assert.equal(pin(await readFile(stockNames[1])),"e9caf34b7294d3da7a7be23a7d1a83a82f3d9d818496c2b7670d087f526a664d");
   return {report,stockNames};
 })():null;
+const priorSkinPath=process.env.AURA_DERIN_SKIN_REFERENCE_GLB;
+const priorSkin=priorSkinPath&&pin(glb)===SKIN_STUDY_SHA ? await readFile(priorSkinPath):null;
 const angleName="aura-karakter-aci-inceleme.json", secondName="uc-ceyrek.png";
 const angleSource=process.env.AURA_NATIVE_CHARACTER_ANGLE_RECEIPT;
 const angle=angleSource?await readFile(angleSource):null;
@@ -81,6 +84,22 @@ try {
       page.on("pageerror",error=>errors.push(error.message));
       await page.addInitScript(()=>{
         const stats=window.__character={reads:[],made:[],retired:[],delayed:"",resume:null};
+        if (window.createImageBitmap) {
+          const bitmaps=window.__skinBitmaps={made:0,closed:0};
+          const owned=new WeakSet();
+          const create=window.createImageBitmap.bind(window),closeBitmap=ImageBitmap.prototype.close;
+          window.createImageBitmap=async (image,...options)=>{
+            const bitmap=await create(image,...options);
+            if(image instanceof Blob&&[3810424,1087567].includes(image.size)){
+              owned.add(bitmap);bitmaps.made++;
+            }
+            return bitmap;
+          };
+          ImageBitmap.prototype.close=function(){
+            if(owned.delete(this))bitmaps.closed++;
+            return closeBitmap.call(this);
+          };
+        }
         const read=File.prototype.arrayBuffer,make=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);
         File.prototype.arrayBuffer=function(){
           stats.reads.push(this.name);
@@ -174,6 +193,7 @@ try {
         await submit(manifest);
         await assets.setInputFiles(delivery);await verify.press("Enter");await verified.waitFor();
       }
+      if(priorSkin)await verifyDerinSkinStudy(page,panel,priorSkin,width===1280);
       await verifyDerinExpressionPair(page,panel,width===1280,dir,identicalPixelsDifferentPng);
       const displayed=await output.getByRole("img").evaluate(async item=>{
         await item.decode();return [item.src,item.naturalWidth,item.naturalHeight,item.width,item.height];

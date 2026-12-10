@@ -1,5 +1,7 @@
 import { inspectCharacterGlbContainer, type CharacterArtifactReceipt, type CharacterArtifactReview } from "./singleCharacterArtifactReview";
 
+import {DERIN_SKIN_STUDY_ASSET} from "./derinSkinMaterialStudy";
+
 export const DERIN_PREVIEW_ASSET = Object.freeze({
   actor: "derin-kurgu",
   story: "8df5778b81de6b298b631b116277932e372ca2249e53ea01970f125d52e94d50",
@@ -24,6 +26,7 @@ type FileContents = Pick<File, "name" | "size" | "arrayBuffer">;
 export function eligibleDerinPreview(receipt: CharacterArtifactReceipt, proof: CharacterArtifactReview) {
   if (receipt.actor !== DERIN_PREVIEW_ASSET.actor || receipt.storySha !== DERIN_PREVIEW_ASSET.story
       || proof.manifest !== receipt.sha || receipt.glb.name !== "karakter.glb") return null;
+  if (receiptMatches(DERIN_SKIN_STUDY_ASSET)) return "ten-denemesi" as const;
   if (receiptMatches(DERIN_CLOTHING_PREVIEW_ASSET)) return "giysi" as const;
   if (receiptMatches(DERIN_PREVIEW_ASSET)) return "cilt" as const;
   return null;

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T01:08:09.755791+00:00",
-  "git_commit": "c1db286408c0f17cf872e1947e45e468247cc0db",
+  "generated_at": "2026-12-10T01:38:29.137570+00:00",
+  "git_commit": "d760433eb622d810f9c259f459220dc7506fa63b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:79dd7c1387582cb589f533e8c5caa5a8b346302531250e6d69a431cb2701bcc2",
-  "file_count": 1278,
+  "release_digest": "sha256:c4985ca992f9141c4d2c8f6723ca6bac881abd21daabb17e5092a0757e106a6c",
+  "file_count": 1282,
   "files": [
     {
       "path": ".gitattributes",
@@ -109,8 +109,12 @@
       "sha256": "58c8d2a856a389ba878d662a0048518445e9a5040dfdb1c2cd12d2408550c122"
     },
     {
+      "path": "aura-ui/scripts/lib/verify-derin-skin-material-study.mjs",
+      "sha256": "efe9aed77fb53c6d3fc05a2b7ab57348a94026d6c95964d699fe009886f1d576"
+    },
+    {
       "path": "aura-ui/scripts/lib/verify-inspected-derin-preview.mjs",
-      "sha256": "e7c0cddf3528cf44808a07ef04950b3d52b8315911180dc7342e8fc6d56bd460"
+      "sha256": "724307edc9419958666e98419fee864c400ce0262595ea6fc1ebc1807252c193"
     },
     {
       "path": "aura-ui/scripts/local-acoustic-endpoint-evidence.mjs",
@@ -130,7 +134,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-single-character-local-artifact.mjs",
-      "sha256": "ee85f8eca368aa4632d6c7e89157dca4bae3171f234f9259efe1754489aa8f80"
+      "sha256": "c7157c99d7f9b114515701b80e1d106710909ee2918985a7520726c1e8ad31d0"
     },
     {
       "path": "aura-ui/scripts/verify-story-diamond-correction.mjs",
@@ -765,6 +769,10 @@
       "sha256": "4d50492be0c1e5fcd762e1ca40c9f257d85fa0e888727f6436f99534954d8e93"
     },
     {
+      "path": "aura-ui/src/components/LocalDerinSkinMaterialStudy.tsx",
+      "sha256": "ea5795934190efc4bbedc8557d7ba78964fa20f781bbf4f07091d8f646743df9"
+    },
+    {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
       "sha256": "41c477b7071c1a003e05a12b9d0bb6492bda18dd6c7df3c3367a747db3468ea4"
     },
@@ -798,11 +806,11 @@
     },
     {
       "path": "aura-ui/src/components/localInspectedDerinPreview.css",
-      "sha256": "c439b28099670eae883729ef9ae735f4e82535f2d6ebe4cdddea13f828f55d75"
+      "sha256": "10332e9b5a4310b3fa2d21a353fdd983df92e7264aeccb775befddc1c550819a"
     },
     {
       "path": "aura-ui/src/components/LocalInspectedDerinPreview.tsx",
-      "sha256": "3465a2baa9ee89719bc9be199a349545d878e2571bd9328706ba93f5f3013fe5"
+      "sha256": "74f8af23407ac280ffd789e3bd4ee2ee5e5ed2df078c0a69e664d2ee62869bbe"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -1577,6 +1585,10 @@
       "sha256": "749a85080e6b73457b5f14ce250cbb9797b0d1517ba4ec865293568c6933e4fc"
     },
     {
+      "path": "aura-ui/src/spatial/derinSkinMaterialStudy.ts",
+      "sha256": "f8503cc4e9b38ec683ae4743f026e1bcfa56653bd4d672c90c6de4fe8c0da63c"
+    },
+    {
       "path": "aura-ui/src/spatial/deskShelf.ts",
       "sha256": "c4a9095692f78f4c152d3d0e18612c7f72112011295f7ff73ac4a15af8d694c8"
     },
@@ -1646,7 +1658,7 @@
     },
     {
       "path": "aura-ui/src/spatial/inspectedDerinPreview.ts",
-      "sha256": "4445224bbfa8968053e158e438422692cf963ce86434e6f9b854750ee933e8b5"
+      "sha256": "d96b7ff14a691d42fd463c0237fd3a08e742955748d255bf772ba79d30f6bced"
     },
     {
       "path": "aura-ui/src/spatial/liveSceneHand.ts",
@@ -1838,7 +1850,7 @@
     },
     {
       "path": "aura-ui/src/spatial/startInspectedDerinPreview.ts",
-      "sha256": "ff96e91c2ab45850cf23ff948a1b58313c79f64041d9d7162e45b5cb90aa06a8"
+      "sha256": "1721e062d46a77a1d9bde3e56c3d031984e6ec6e810a9c4b2f2a4e7db1abff1a"
     },
     {
       "path": "aura-ui/src/spatial/storyBenchDraft.ts",
@@ -2305,6 +2317,10 @@
       "sha256": "ea24bb05a823d9c0ebd3524e4562990443bbe7c83f63771cb606cb1b10fa662d"
     },
     {
+      "path": "aura-ui/tests/derin-skin-material-study.test.mjs",
+      "sha256": "b58d68f4e385caeadd72a3741b8cd2151abbad5b4ec7a4bc6f40ebcec20078e0"
+    },
+    {
       "path": "aura-ui/tests/helpers/acoustic-endpoint-evidence-fixtures.mjs",
       "sha256": "113fb47685f6730fe9ce579c089dbb91b98894f1e349f4c425cd5d9c45065a96"
     },
@@ -2530,7 +2546,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "ed7ac4ef7c9da8923500287ae6105849d1fa279e31c79ded0e56ea56b7d2c648"
+      "sha256": "64bbdf5428df090aecaf86e919baf091659da10a186d4d3b13dbd3c45f1bd50a"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",

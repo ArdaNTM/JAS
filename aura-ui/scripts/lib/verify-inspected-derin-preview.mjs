@@ -4,7 +4,9 @@ import {createHash} from "node:crypto";
 
 const title = "Derin’in etkileşimli incelemesi";
 const sceneTitle = "Derin’in yerel, etkileşimli 3B görünümü";
+import {SKIN_STUDY_SHA} from "./verify-derin-skin-material-study.mjs";
 const originals = new Set([
+  SKIN_STUDY_SHA,
   "e9caf34b7294d3da7a7be23a7d1a83a82f3d9d818496c2b7670d087f526a664d",
   "f3684b516cf5b6858c010ac33497713bd8fb2eaad06aa45d9c561600c8cd72c2",
 ]);
