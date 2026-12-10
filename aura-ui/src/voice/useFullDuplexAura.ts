@@ -453,9 +453,12 @@ export function useFullDuplexAura(
     conversationQuietUntil.current = Math.max(conversationQuietUntil.current, performance.now() + 350);
     if (acousticCapture.current) {
       acousticCutEpoch.current += 1;
-      acousticEchoUntil.current = Math.max(acousticEchoUntil.current, performance.now() + 450);
+      // The cut still resets recognition, but only real playback can start
+      // an echo tail. Keep an existing tail without extending it in silence.
+      const echoPossible = speakingRef.current || performance.now() < acousticEchoUntil.current;
       setWakeDetected(false);
-      setMessage("Ses kesildi. Bir an duraklayıp Hey AURA de.");
+      setMessage(echoPossible ? "Ses kesildi. Bir an duraklayıp Hey AURA de."
+        : "Ses kesildi. Yeni komut için Hey AURA de.");
     } else setMessage("Ses kesildi. Mikrofon açık; sıradaki cümleni söyle.");
     await interrupt();
   }, [interrupt]);
