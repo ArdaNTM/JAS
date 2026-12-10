@@ -205,6 +205,21 @@ test("owner-selected exported copies are measured locally and partial selection 
   ]);
 });
 
+test("copy comparison accumulates per exact live receipt, replaces chosen rows and drops previous receipt results",async t=>{
+  const {api}=await setup(t);
+  const a="karakter-jale.glb", b="manifest.json";
+  const proof={files:new Map([[a,"1".repeat(64)],[b,"2".repeat(64)]])};
+  const report=(first,second)=>[{name:a,state:first},{name:b,state:second}];
+  const merge=(prior,first,second)=>api.mergePortraitCopySnapshot(proof,prior,report(first,second));
+  const initial=merge(null,"aynı","seçilmedi");
+  const together=merge(initial,"seçilmedi","aynı");
+  assert.deepEqual(together.rows,report("aynı","aynı"));
+  assert.deepEqual(merge(together,"farklı","seçilmedi").rows,report("farklı","aynı"));
+  assert.deepEqual(merge(null,"seçilmedi","aynı").rows,report("seçilmedi","aynı"));
+  assert.deepEqual(api.mergePortraitCopySnapshot({...proof},together,report("seçilmedi","aynı")).rows,
+    report("seçilmedi","aynı"),"even the same file list cannot inherit another live receipt");
+});
+
 test("unknown, duplicate, empty, oversized and over-total selections do not open even valid preceding files",async t=>{
   const {api}=await setup(t);
   const names=["karakter-1.glb","karakter-1.blend","mekan-1.glb","mekan-1.blend","manifest.json"];
