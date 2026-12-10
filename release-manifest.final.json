@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T21:19:33.398932+00:00",
-  "git_commit": "c517296782750120b98fe88d683acad6a882bb1c",
+  "generated_at": "2026-12-10T21:42:00.668028+00:00",
+  "git_commit": "19d71c37a1b629690d082827f7b19f8457bfbc51",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4cf234c4622bc6fe5e9a9c04deaa4d79928dd6c7559a6cf56c6dcee10f5a9f04",
-  "file_count": 1298,
+  "release_digest": "sha256:6b3def908c50275441b65d2688c8f812730a360c73000814221597982d05f698",
+  "file_count": 1300,
   "files": [
     {
       "path": ".gitattributes",
@@ -218,7 +218,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "4ed877aff6a006dc2f53c56a1c77a22856247745bec1129bc0220fb5c8224e82"
+      "sha256": "753f981d0df8897658dab247f7c4f7093d0f9a5011800a9c8bfd33ae7216e6b6"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -234,7 +234,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "42da346bf72844d3af1f07845b786bbbbb39edd26ae717065ddd635d6933c314"
+      "sha256": "144b477139aa7981ed9aad088f52b116034c4f74f2ef3e041491f77e1cf8c768"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -349,6 +349,10 @@
       "sha256": "98a4b2bb937c4cbdbea7d64b47f187facda2bd64d12fbea52f962218bbe27125"
     },
     {
+      "path": "aura-ui/src/components/astral-composer-modes.css",
+      "sha256": "dd49bde7df7b38cbe99b56b24541c9948025e3c195788f9ccf29b77ff8b84802"
+    },
+    {
       "path": "aura-ui/src/components/astral-crest-review.css",
       "sha256": "07cb426933a6f865bf752f05cc6e5d3cc0d73f335852b83e2fc14941fc77dce9"
     },
@@ -427,6 +431,10 @@
     {
       "path": "aura-ui/src/components/AstralCaptureStop.tsx",
       "sha256": "df756f17972a59e27bc6b6e9846ec3983b73b337aa3e7a640ee5f2cf0ca132b0"
+    },
+    {
+      "path": "aura-ui/src/components/AstralComposerModes.tsx",
+      "sha256": "ef5047a8c84d56665430680bfe4d446625958074cde486f82c7c27f58f3432a9"
     },
     {
       "path": "aura-ui/src/components/AstralContrastDial.tsx",
