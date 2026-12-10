@@ -59,6 +59,9 @@ try {
     const configured=options??optionRows.map(row=>row[0]);
     let acknowledgedProduction=null,browserReceipt=null,echoedSelection=null;
     const stockProbe=process.argv.includes("--stock-focus-probe");
+    const stockExpiry=process.argv.includes("--stock-expired-review");
+    const exerciseExpiry=width===390&&(stockExpiry||process.argv.includes("--exercise-expired-review"));
+
     const stockReceiptFocus=process.argv.includes("--stock-receipt-focus");
     const stockMissingReopen=process.argv.includes("--stock-missing-reopen");
     const deliveredProduction=Promise.withResolvers(), resumeProduction=Promise.withResolvers();
@@ -209,7 +212,48 @@ try {
     else assert.equal(await laterFocus.evaluate(el=>document.activeElement===el),true,"late review must not steal deliberate focus");
     assert.ok(echoedSelection,"exact reviewed selection was captured at the real response");
     exactOptions(echoedSelection,"secenekler",options);
-    const token=await awaiting.getByText("İnceleme kimliği",{exact:true}).locator("xpath=following-sibling::dd[1]/code").textContent();
+    const reviewKey=awaiting.getByText("İnceleme kimliği",{exact:true}).locator("xpath=following-sibling::dd[1]/code");
+    let token=await reviewKey.textContent();
+    if(exerciseExpiry){
+      const initialRequest=writes[0].body;
+      const expiredToken=token;
+      const statusButton=local.getByRole("button",{name:"Bu incelemenin durumunu kontrol et",exact:true});
+      const resetExpired=local.getByRole("button",{name:"Süresi dolan incelemeyi bırak, seçimi koru",exact:true});
+      const produceButton=local.getByRole("button",{name:"Onaylı yerel üretimi dene",exact:true});
+      assert.equal(await resetExpired.count(),0,"pending is not eligible for local expiry reset");
+      await statusButton.click();
+      await awaiting.getByRole("status").getByText("Bu inceleme onayının süresi doldu.",{exact:true}).waitFor();
+      assert.equal(await produceButton.isDisabled(),true);
+      assert.deepEqual(writes,[{path:api+"/incele",body:initialRequest},
+        {path:api+"/durum",body:{...initialRequest,onay_kimligi:expiredToken}}]);
+      assert.equal((await observe()).blender_starts,previous.blender_starts);
+      if(stockExpiry){
+        assert.equal(await resetExpired.count(),0);
+        assert.equal(await review.count(),0);
+        assert.equal(await local.getByRole("button",{name:"Bu ekrandaki üretim seçimini bırak",exact:true}).isEnabled(),true);
+        console.log("STOCK 390: real expired approval leaves no way to request a fresh review while keeping the exact staged selection.");
+        await context.close();
+        break;
+      }
+      await resetExpired.press("Enter");
+      assert.equal(await awaiting.count(),0);
+      assert.equal(await produceButton.count(),0);
+      await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==="Ayrı yetkili inceleme iste");
+      assert.equal(writes.length,2,"discarding an expired review is local and does not request another review");
+      assert.equal(await staged.isVisible(),true);
+      assert.equal(await short.inputValue(),job);
+      assert.equal(await resetExpired.count(),0);
+      assert.deepEqual(await (await request("/durum",{...initialRequest,onay_kimligi:expiredToken})).json(),{durum:"suresi_doldu"});
+      writes.splice(0,2);
+      await review.press("Enter");
+      await awaiting.waitFor();
+      token=await reviewKey.textContent();
+      assert.notEqual(token,expiredToken,"fresh review never reuses prior approval identity");
+      assert.deepEqual(writes,[{path:api+"/incele",body:initialRequest}],"fresh explicit review uses the same exact selection bytes");
+      assert.equal(await produceButton.isDisabled(),true);
+      assert.equal(await resetExpired.count(),0);
+      console.log("PASS 390 expiry: clearing is local; same exact selection required a separate new review and fresh owner decision.");
+    }
     assert.match(token,/^[a-zA-Z0-9-]+$/u);
     assert.equal(writes.length,1);
     assert.equal(writes[0].path,api+"/incele");

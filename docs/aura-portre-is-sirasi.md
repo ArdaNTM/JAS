@@ -89,6 +89,11 @@ yeni onay istemez. Makbuz hazır değilse aynı doğrulamayı daha sonra
 tekrarlayabilirsin. Ekranı daha önce kapattıysan aynı inceleme kimliğini
 elle bağla ve mevcut makbuzu doğrula.
 
+AURA incelemenin süresinin dolduğunu doğruladıysa, incelemeyi bırakıp
+kesin seçimi koruyabilirsin. Bu yalnız ekrandaki eski incelemeyi temizler.
+Aynı seçim için yeni inceleme ayrı bir işlem ve ayrı bir yetkili kararıdır.
+Reddedilmiş, geri alınmış veya kullanılmış incelemeler bu yolla sıfırlanmaz.
+
 Doğrulanan pakette **Bu makbuzu daha sonra yeniden aç** bölümünde kesin
 inceleme kimliği ve çıktı adı görünür. Aynı öyküyü, portre taslağını ve
 üretim ayrıntılarını kullanarak bu kimliği açıkça bağlayabilirsin.
