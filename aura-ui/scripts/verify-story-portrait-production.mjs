@@ -59,6 +59,11 @@ try {
     const configured=options??optionRows.map(row=>row[0]);
     let acknowledgedProduction=null,browserReceipt=null,echoedSelection=null;
     const stockProbe=process.argv.includes("--stock-focus-probe");
+    const stockReceiptFocus=process.argv.includes("--stock-receipt-focus");
+    const deliveredProduction=Promise.withResolvers(), resumeProduction=Promise.withResolvers();
+    const deliveredReadback=Promise.withResolvers(), resumeReadback=Promise.withResolvers();
+    let holdVerifiedReadback=false;
+
     const deliveredReview=Promise.withResolvers(), resumeReview=Promise.withResolvers();
     const page=await context.newPage();
     page.setDefaultTimeout(7500);
@@ -81,14 +86,23 @@ try {
         return route.fetch({timeout:60_000}).then(async acknowledged=>{
           assert.equal(acknowledged.status(),200);
           acknowledgedProduction=await acknowledged.json();
-          return width===390?route.abort("connectionreset"):route.fulfill({response:acknowledged});
+          if(width===390)return route.abort("connectionreset");
+          deliveredProduction.resolve();
+          await resumeProduction.promise;
+          return route.fulfill({response:acknowledged});
         });
       }
       if(url.pathname===api+"/makbuz"){
         // Capture the actual local upstream response before delivery. CDP can
         // discard the body after the receipt focuses/re-renders the UI.
         return route.fetch({timeout:60_000}).then(async response=>{
-          if(response.ok())browserReceipt=await response.json();
+          if(response.ok()){
+            browserReceipt=await response.json();
+            if(holdVerifiedReadback){
+              deliveredReadback.resolve();
+              await resumeReadback.promise;
+            }
+          }
           return route.fulfill({response});
         });
       }
@@ -297,14 +311,24 @@ try {
     assert.equal(await execute.isDisabled(),true);
     assert.equal(await confirm.isChecked(),false,"restoring a grant never restores a pre-edit intent");
     await confirm.check();
-    await execute.click();
+    await execute.press("Enter");
+    if(width===1280){
+      await deliveredProduction.promise;
+      await laterFocus.focus();
+      resumeProduction.resolve();
+    }
     const result=local.getByRole("region",{name:"Doğrulanan yerel üretim makbuzu",exact:true});
     const receiptButton=local.getByRole("button",{name:"Var olan yerel makbuzu doğrula",exact:true});
     const digest=result.getByText("Paket bildirimi izi",{exact:true}).locator("xpath=following-sibling::dd[1]/code");
     if(width===1280){
       await result.waitFor({timeout:60_000});
       assert.ok(acknowledgedProduction?.makbuz);
-      assert.equal(await result.evaluate(el=>document.activeElement===el),true);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      if(stockReceiptFocus){
+        assert.equal(await result.evaluate(el=>document.activeElement===el),true,"stock late production steals deliberate outside focus");
+      }else{
+        assert.equal(await laterFocus.evaluate(el=>document.activeElement===el),true,"late production preserves deliberate outside focus");
+      }
       assert.equal(await digest.textContent(),acknowledgedProduction.makbuz.manifest_sha256);
     }else{
       await local.getByRole("alert").waitFor({timeout:60_000});
@@ -358,12 +382,24 @@ try {
     assert.equal(await result.count(),0,"reattaching a consumed approval cannot silently read the package");
     assert.deepEqual(writes.slice(sentAtReload).map(item=>item.path),[api+"/durum"]);
     const recoveredResponse=page.waitForResponse(response=>new URL(response.url()).pathname===api+"/makbuz");
-    await receiptButton.click();
+    holdVerifiedReadback=width===390;
+    await receiptButton.press("Enter");
+    if(holdVerifiedReadback){
+      await deliveredReadback.promise;
+      await laterFocus.focus();
+      resumeReadback.resolve();
+    }
     const recovered=await recoveredResponse;
     assert.equal(recovered.status(),200);
     assert.equal(recovered.headers()["cache-control"],"no-store");
     await result.getByText(/mevcut yerel paket tekrar doğrulandı; yeni üretim yapılmadı/u).waitFor();
-    assert.equal(await result.evaluate(el=>document.activeElement===el),true);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    if(holdVerifiedReadback&&!stockReceiptFocus){
+      assert.equal(await laterFocus.evaluate(el=>document.activeElement===el),true,"late readback preserves deliberate outside focus");
+    }else{
+      assert.equal(await result.evaluate(el=>document.activeElement===el),true,"the receipt takes focus only from its retained trigger focus");
+    }
+    holdVerifiedReadback=false;
     assert.equal(await result.getByRole("link").count(),0);
     assert.equal(await result.getByText("karakter-jale.glb",{exact:true}).count(),1);
     assert.equal(await result.getByText("karakter-jale.blend",{exact:true}).count(),1);
@@ -530,7 +566,7 @@ try {
     assert.deepEqual(final.outputs,produced.outputs);
     assert.deepEqual([errors,outside],[[],[]]);
     await context.close();
-    console.log(`PASS ${width}: ${width===1280?"33 cast / 9 rooms → 1 actor + 1 room, ":""}${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt, successive copy checks and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
+    console.log(`${stockReceiptFocus?"STOCK focus theft":"PASS"} ${width}: ${width===1280?"33 cast / 9 rooms → 1 actor + 1 room, ":""}${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt, late focus control, successive copy checks and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
   }
 } finally { await browser.close(); }
 

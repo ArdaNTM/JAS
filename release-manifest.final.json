@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T06:38:04.175205+00:00",
-  "git_commit": "61334e6985c64c27e9e07f522eb92cf546d4d2a8",
+  "generated_at": "2026-12-10T07:07:55.437656+00:00",
+  "git_commit": "605b1511c0186d2dda2f11a9bdaa37e95ed95148",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:38501b2094fb8417abeda631144b045d3da0b329ee8a0f2effcf9632aa94a2a5",
+  "release_digest": "sha256:604542d32b1047ffc05a5af359e2a6d7783ca8c69ab3e9e9ec08f523bb7f1959",
   "file_count": 1288,
   "files": [
     {
@@ -146,7 +146,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-story-portrait-production.mjs",
-      "sha256": "c400464be41012d69f84db2819a7caecbc9491cbb72cb9a128a779bdaa318a7e"
+      "sha256": "68e875cd92fbdaac2b014203c91247cfa32a07dd82e902e564c5bbc97de2bd00"
     },
     {
       "path": "aura-ui/scripts/verify-story-portrait-roster-project.mjs",
@@ -1074,7 +1074,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitProduction.tsx",
-      "sha256": "ae5f667190f2e402f920942981575fe462fb6d562a5d449e0f24d93c7fd1e92e"
+      "sha256": "e0cda526f6adf57591b93abd09798747069a210f609472df64baeeb24e436f16"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitRoster.tsx",
@@ -5102,7 +5102,7 @@
     },
     {
       "path": "docs/aura-portre-is-sirasi.md",
-      "sha256": "0a2f06f883148980d7dc63125e3eba4037cb5485847b78f07a0b7a8d2851149c"
+      "sha256": "f4cc01dcbfa49cd9fe7a3fdc1fc8130430b5df7aa2771dc8dafbde595de2ab7c"
     },
     {
       "path": "release-manifest.f26.json",
