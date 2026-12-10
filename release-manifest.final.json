@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T02:09:41.990950+00:00",
-  "git_commit": "488e08bedd73eb130b909905263af04e4f1d8e8e",
+  "generated_at": "2026-12-10T02:37:48.559627+00:00",
+  "git_commit": "e1ba2572827fdc2fde6ee5e378b7ad5a404a10ae",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ab76e45386eaa1089ffdad2cbc37b9673b028f8b95e311020d183e0b5aafb693",
-  "file_count": 1284,
+  "release_digest": "sha256:934b7e4de388971d4dcf4cb57b8d5a3fd4c4edf1b506f7a790930b00a1c59a8f",
+  "file_count": 1286,
   "files": [
     {
       "path": ".gitattributes",
@@ -2546,7 +2546,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "5895b4e395635d9d2fa431dbfc2547e8653e4468c534d81b7877b4f1a87dc06e"
+      "sha256": "773df690dedb6f01ba4b3ef8ccacf56caf53282ae927da3b70bd27a81d8e5c79"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2631,6 +2631,10 @@
     {
       "path": "core/scripts/story_actor_derin_normal_relief.py",
       "sha256": "776c29ce23f1ff3eda82ec79dd1dfb413b0b1b87aae47d29ab14b99c02773b0d"
+    },
+    {
+      "path": "core/scripts/story_actor_derin_tongue_attribution.py",
+      "sha256": "685b8e50a837565e67067572e3e06261d355d27fc3bb1ba5a69404a8fe5ac5bc"
     },
     {
       "path": "core/scripts/story_actor_expression_pair_receipt.py",
@@ -4843,6 +4847,10 @@
     {
       "path": "core/tests/test_story_actor_derin_normal_relief.py",
       "sha256": "8552b6bde47b4ff6801459f8ac63b7afe27cfd06fb41404bd39dfa8946663507"
+    },
+    {
+      "path": "core/tests/test_story_actor_derin_tongue_attribution.py",
+      "sha256": "32eac5f912f2aa685c3fabe292196e7d0f49b2a9e17d1faebce6ee29fcf283e3"
     },
     {
       "path": "core/tests/test_story_actor_expression_pair_receipt.py",
