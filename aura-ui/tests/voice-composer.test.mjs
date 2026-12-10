@@ -38,6 +38,9 @@ test("the production composer renders the exact reviewed multiline text and corr
       mode, blocked, sceneOpen: true, value: "Selam\n\nİkinci satır", inputRef: createRef(), onChange() {},
     }));
     assert.match(render("task", false), /<textarea[^>]*aria-label="AURA görev taslağı"[^>]*aria-describedby="aura-composer-key-help aura-scene-command-help"[^>]*>Selam\n\nİkinci satır<\/textarea>/);
-    assert.match(render("chat", true), /aria-label="AURA sohbet mesajı"[^>]*disabled/);
+    const pending = render("chat", true);
+    assert.match(pending, /<textarea[^>]*aria-label="AURA sohbet mesajı"[^>]*readonly=""/);
+    assert.doesNotMatch(pending, /<textarea[^>]*\bdisabled(?:=|\s|>)/);
+    assert.match(pending, /İşlem sürüyor\..*Escape ile yazı panelini gizleyebilirsin\./);
   } finally { await server.close(); }
 });
