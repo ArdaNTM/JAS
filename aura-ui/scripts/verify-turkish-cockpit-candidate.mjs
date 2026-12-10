@@ -36,6 +36,9 @@ const checks = [
   { id:"durdurma-yaninda-kisayol", path:ownScripts+"verify-astral-quiet-capture.mjs", args:["--crest-privacy-lanes"],
     expects:/PASS 1280: native crest side lane.*sole Stop/,
     fact:"Yüksek büyütmede amblem kısayolu klavyeyle erişilir; tek mikrofon durdurma düğmesi her durumda korunur." },
+  { id:"dar-korunan-amblem-taslagi", path:ownScripts+"verify-astral-quiet-capture.mjs", args:["--workshop-privacy-draft"],
+    expects:/PASS 390: native zoom leaves sole Stop reachable/,
+    fact:"Mikrofon koruması için kapanan amblem atölyesi, yalnız açıkça yeniden seçilince uygulanmamış taslağı gösterir." },
   { id:"bekleyen-istemciden-donus", path:ownTest+"verified-voice-delivery-recovery.mjs",
     expects:/PASS 1280: real Core interim HTTP writer timed out/,
     fact:"Sıkışan istemci eski ara yanıtı duyurmaz; yeni gerçek arayüz hitabı kendi yerel sesini sıraya alır." },
@@ -99,6 +102,10 @@ const checks = [
     fact:"Amblem yalnız kabul edilen ses çalınca konuşma durumuna geçer; mikrofon açılmaz." },
   { id:"gorsel-yedek", path:ownScripts+"verify-astral-demo-canvas-fallback.mjs", expects:/PASS.*(?:390|1280)/i,
     fact:"Çizim donanımı kullanılamadığında yerel SVG ve geri dönülebilir görünüm." },
+  { id:"amblem-taslagini-korumak",path:ownScripts+"verify-astral-workshop-pointer-intent.mjs",
+    expects:/PASS 1280×800: outside gestures preserve draft/,
+    fact:"Sürükleme ve sağ tık taslağı silmez; açık yazar denetimine ulaşılır, doğrudan dış dokunuş kapatır." },
+
 ];
 
 function outputPath(value) {

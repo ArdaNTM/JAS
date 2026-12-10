@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T10:13:27.787009+00:00",
-  "git_commit": "76c68302f00346cc0a06c869dcd5fc2257f0db6b",
+  "generated_at": "2026-12-10T21:19:33.398932+00:00",
+  "git_commit": "c517296782750120b98fe88d683acad6a882bb1c",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8125d66d7a2cd0e7bc4d8bba54644fd0898685b40a5a6acf86bc087a7668b264",
-  "file_count": 1297,
+  "release_digest": "sha256:4cf234c4622bc6fe5e9a9c04deaa4d79928dd6c7559a6cf56c6dcee10f5a9f04",
+  "file_count": 1298,
   "files": [
     {
       "path": ".gitattributes",
@@ -130,7 +130,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-astral-quiet-capture.mjs",
-      "sha256": "8759808dff00885bd153174646b045ad50080bc393b040560bc70c17c14e1a9d"
+      "sha256": "0adcd737ef533beefd718372ec63243bad71081ebe9b81b45e51cae44cba70c9"
     },
     {
       "path": "aura-ui/scripts/verify-astral-quiet-short-window.mjs",
@@ -151,6 +151,10 @@
     {
       "path": "aura-ui/scripts/verify-astral-workshop-choice-state.mjs",
       "sha256": "d819830de79899dd2c1e5920bde737126748c8d3efd18795c45769d3f0c61e8b"
+    },
+    {
+      "path": "aura-ui/scripts/verify-astral-workshop-pointer-intent.mjs",
+      "sha256": "c2311fb91b30f57d4ffbcd03d97d9862da24e397bedab719aa916ef11f5ab4d5"
     },
     {
       "path": "aura-ui/scripts/verify-astral-writer-crest-reentry.mjs",
@@ -214,7 +218,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "7f45aad3f56232b055300a20e4ae0d3b71a18dac9f9fa73fba30454d032d041e"
+      "sha256": "4ed877aff6a006dc2f53c56a1c77a22856247745bec1129bc0220fb5c8224e82"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -362,7 +366,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralAppearancePanel.tsx",
-      "sha256": "10486c042dbc09e0c3fd200e80aeef960c8b4feb70d9449781c8e17b627eb73b"
+      "sha256": "0fdb4da8ccfe680dd92c12125d5713cbfadba01b283ce3828168752bdd5802d1"
     },
     {
       "path": "aura-ui/src/components/AstralAppearanceReview.tsx",
@@ -430,7 +434,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "9dacc50e0100acc28b09e4c6e27ce22786888f4bbf246d68599f8ee883eb4f3e"
+      "sha256": "58c338e3816cd3e144cb2e757340314a922a260e32bb328c0f9dd2e20480b7d5"
     },
     {
       "path": "aura-ui/src/components/astralCrestDesign.ts",
@@ -470,7 +474,7 @@
     },
     {
       "path": "aura-ui/src/components/astralDisclosurePosition.ts",
-      "sha256": "0dfac28fe989aabbd0bba3db8724e2000d342d9e1468b821512ae389fa40106c"
+      "sha256": "0e412c9557512fa1d81d50c86fcacc3be472e22af3009313913bf616eed521ff"
     },
     {
       "path": "aura-ui/src/components/astralDraftHistory.ts",
@@ -2614,7 +2618,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "c84e2c342155c94229bb302ccd9546c7f325dc787ff0aee8e050c33451d8b280"
+      "sha256": "9d0f383c94805229156daaf679479acf8c1b7ade12e23bd1994a689ed706f62a"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",

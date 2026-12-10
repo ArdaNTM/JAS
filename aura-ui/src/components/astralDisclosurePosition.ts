@@ -66,3 +66,17 @@ export function positionAstralPrivacySideLane(
   });
   return positions.sort((a, b) => b.width - a.width || a.distance - b.distance)[0] ?? null;
 }
+
+/** Reserve the visible writing control, not the whole composer. */
+export function reserveAstralWritingLatch(
+  span: Pick<ViewportRect,"left"|"right">,
+  available: {top:number;height:number},
+  latch?: ViewportRect,
+) {
+  if (!latch || latch.right <= span.left || latch.left >= span.right) return available;
+  const bottom = available.top + available.height;
+  if (latch.bottom <= available.top || latch.top >= bottom || latch.bottom <= latch.top) return available;
+  const before = Math.max(0,latch.top - available.top);
+  const after = Math.max(0,bottom - latch.bottom);
+  return before >= after ? {top:available.top,height:before} : {top:latch.bottom,height:after};
+}

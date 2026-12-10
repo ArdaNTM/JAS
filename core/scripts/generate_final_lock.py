@@ -236,6 +236,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "core" / "tests" / "verify_story_role_handoff_native.py",
         ROOT / "core" / "tests" / "test_story_role_handoff.py",
         ROOT / "aura-ui" / "scripts" / "verify-astral-quiet-short-window.mjs",
+        ROOT / "aura-ui" / "scripts" / "verify-astral-workshop-pointer-intent.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "acoustic-capture-fixture.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "fixtures" / "live_voice_core.py",
         ROOT / "core" / "tests" / "fixtures" / "piper_fixture_gateway.py",
