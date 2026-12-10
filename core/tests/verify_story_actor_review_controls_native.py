@@ -53,6 +53,16 @@ def analyze(stdout, approval):
     record = json.loads(rows[0])
     assert record["plan_sha256"] == approval
     assert record["glb_sha256"] == ASSETS[MODEL][1]
+    history=record["poz_gecmisi"]
+    assert history["a"] == [0,0,30,0,20,0,0]
+    assert history["b"] == [0,18,0,0,0,24,0]
+    assert history["orta"] == [0,9,15,0,10,12,0]
+    assert history["kaydirma_adimi"] == 1 and history["kose_sayisi"] == 10256
+    assert 0. <= history["en_buyuk_orta_hata_metre"] < .000001
+    for flag in ("gecmis_yazmayan_onizleme","gecmis_dallanmasi","notre_dondu","kadraj_degismedi"):
+        assert history[flag] is True
+    mouse=history["yerel_isaretci"]
+    assert mouse["cozulen_gecmis_adimi"] == 1 and mouse["sinyaller"] >= 2 and 10 <= mouse["son_yuzde"] <= 45
     assert record["yerel_onizleme"] is True and record["sahne_kaydi"] is False
     assert record["sinyaller"] == 11 and record["notr_koseler"] == 10256
     assert set(record["kontroller"]) == MORPHS
@@ -173,6 +183,29 @@ def verify_cases(args):
             assert not list(broken.iterdir())
         finally:
             launch_scope.REVIEWER = legitimate_script
+        legitimate_motion = launch_scope.POSE_MODULE
+        changed_motion = sandbox / "degistirilen-pose-memory.gd"
+        changed_motion.write_bytes(legitimate_motion.read_bytes() + bytes([10]))
+        try:
+            launch_scope.POSE_MODULE = changed_motion
+            try:
+                stage(verify(chosen, approved), broken)
+            except ValueError as exc:
+                assert "kesin yerel dosya izi" in str(exc)
+            else:
+                raise AssertionError("değiştirilmiş poz geçmişi inceleyiciye giremez")
+            assert not list(broken.iterdir())
+        finally:
+            launch_scope.POSE_MODULE = legitimate_motion
+        # The standalone history validator uses the same pinned runtime
+        # module, with a separate approved local test entry and no I/O.
+        memory_root = sandbox / "poz-denetimi"
+        memory_root.mkdir(mode=0o700)
+        stage(verify(chosen, approved), memory_root)
+        shutil.copyfile(CORE / "tests" / "probe_story_actor_pose_memory.gd", memory_root / "poz-denetimi.gd")
+        flags=[str(engine), "--headless", "--audio-driver", "Dummy", "--path", str(memory_root),
+               "--script", "res://poz-denetimi.gd"]
+        call(flags,out,"03-poz-yuvasi-ve-gecmis",message="AURA_DERIN_POSE_MEMORY_OK")
         stage(verify(chosen, approved), broken)
         fixed = [str(engine), "--headless", "--audio-driver", "Dummy", "--path", str(broken),
                  "--script", "res://review.gd", "--", approved, "kanit"]
@@ -186,13 +219,13 @@ def verify_cases(args):
         shutil.copyfile(chosen / MODEL, path)
         (broken / OVERLAY_LEAF).write_bytes(original+b"\n")
         call(fixed, out, "motor-ret-degisen-plan", expect=2, message="Kesin Derin paketi")
-        assert set(p.name for p in broken.iterdir())==PROJECT_ROOT|{"review.gd"}
+        assert set(p.name for p in broken.iterdir())==PROJECT_ROOT|{"review.gd","pose_memory.gd"}
 
     assert inventory(chosen) == initial
     directory_after = chosen.stat()
     assert (directory_before.st_ino,directory_before.st_mtime_ns)==(directory_after.st_ino,directory_after.st_mtime_ns)
     out.joinpath("godot-mimik-kontrolu.json").write_bytes(encode(first))
-    print("AURA_ONE_REVIEW_CONTROLS_NATIVE_OK:", approved, first["glb_sha256"], "7 mimik, 11 sinyal, 2 kadraj, 3 kaynak değişmedi")
+    print("AURA_ONE_REVIEW_CONTROLS_NATIVE_OK:", approved, first["glb_sha256"], "7 mimik, A/B ve 24 adımlı geçmiş, 2 kadraj, 3 kaynak değişmedi")
 
 
 if __name__ == "__main__":

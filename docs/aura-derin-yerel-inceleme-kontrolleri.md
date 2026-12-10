@@ -38,3 +38,23 @@ denetimi çalışır. Denetim gerçek yedi kaydırıcının sinyallerini, ayrı
 sağ/sol köşe bölgelerini, nötre dönüşü ve iki kamera açısından gerçek
 yüz bölgesinin izdüşümünü ölçer. Bu ölçüm, görsel beğeni veya fiziksel
 ekran doğrulaması değildir.
+
+## İki ifadeyi aynı kadrajda karşılaştır
+
+Mimikleri ayarla ve **A’ya al** ile ilk ifadeyi sakla. Yeni ifadeyi
+**B’ye al** ile ikinci yuvaya koy. Her yuva yedi ağırlığı birlikte
+hatırlar; birini uygulamak tek bir geri alma adımıdır. **Karışımı
+geçici göster** açıya dokunmadan iki ifade arasında bakmanı sağlar.
+Sol uç A, sağ uç B’dir. Geçici karşılaştırmayı kapatınca son uygulanan
+ifadeye dönersin. Geçmişe yalnız **Bu karışımı uygula** seçilince bir
+adım eklenir.
+
+**Geri al** ve **Yinele** son 24 mimik değişikliğini tutar. Bir
+kaydırıcıyı baştan sona bir kez sürüklemek tek değişikliktir. Yeni bir
+mimik düzenlemesi eski yineleme dalını kaldırır. Bir yuvayı unutmak,
+geçmişi değiştirmez. Yuvalar ve geçmiş yalnız bu pencerenin belleğindedir,
+dosyaya yazılmaz ve bir sonraki açılışta geri gelmez.
+
+Yerel `--kanit` denetimi, iki ayrı bileşim arasındaki orta pozun
+gerçek Godot köşelerini karşılaştırır; geçici önizleme, geri alma ve
+yineleme sırasında aynı köşelerin doğru ifadeye döndüğünü test eder.
