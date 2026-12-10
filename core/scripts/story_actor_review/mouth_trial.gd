@@ -7,6 +7,10 @@ const BYTES := 30616596
 const CENTRAL_LEAF := "res://derin-merkez-dudak-denemesi.glb"
 const CENTRAL_SHA := "d030426ee5a200977feac7e40583b4cd71eacc7066b784de0b5c9ff6c31454f5"
 const CENTRAL_BYTES := 30616616
+const INDEPENDENT_LEAF := "res://derin-bagimsiz-dudak-denemesi.glb"
+const INDEPENDENT_SHA := "cb75dc4fadcace4ab0856c6a746d13c43ee7d60a51454ce46edad898631edf91"
+const INDEPENDENT_BYTES := 30615072
+const INDEPENDENT_CORRECTIVE := "auraOptionalIndependentLipClose"
 const CORRECTIVE := "auraLipSealCorrective"
 const LEVELS := 16
 const DISPLAYED_SHAPES := 7
@@ -14,6 +18,7 @@ const BODY_VERTICES := 10256
 
 var source_pin:=""
 var is_central:=false
+var is_independent:=false
 var target:MeshInstance3D
 var original:ArrayMesh
 var enabled:=false
@@ -25,9 +30,11 @@ var position_delta:=PackedVector3Array()
 var normal_indices:=PackedInt32Array()
 var normal_delta:=PackedVector3Array()
 
-func prepare(body:MeshInstance3D, exact_bytes:PackedByteArray, central:bool=false)->bool:
-    var pinned:=CENTRAL_SHA if central else SHA
-    var exact_size:=CENTRAL_BYTES if central else BYTES
+func prepare(body:MeshInstance3D, exact_bytes:PackedByteArray, central:bool=false,independent:bool=false)->bool:
+    if central and independent:
+        return false
+    var pinned:=INDEPENDENT_SHA if independent else (CENTRAL_SHA if central else SHA)
+    var exact_size:=INDEPENDENT_BYTES if independent else (CENTRAL_BYTES if central else BYTES)
     if target!=null or not body.mesh is ArrayMesh or exact_bytes.size()!=exact_size:
         return false
     var hash:=HashingContext.new()
@@ -44,12 +51,13 @@ func prepare(body:MeshInstance3D, exact_bytes:PackedByteArray, central:bool=fals
     if detached==null:
         return false
     var model:=source_body(detached,body)
-    var valid:=model!=null and extract(retained,model)
+    var valid:=model!=null and extract(retained,model,independent)
     detached.free()
     if not valid:
         return false
     source_pin=pinned
     is_central=central
+    is_independent=independent
     target=body
     original=retained
     return true
@@ -84,8 +92,9 @@ func source_body(detached:Node3D,body:MeshInstance3D)->ArrayMesh:
             found=candidate.mesh
     return found if rigs==1 and meshes==9 else null
 
-func extract(base:ArrayMesh,source:ArrayMesh)->bool:
-    if not valid_surface(source,DISPLAYED_SHAPES+1) or source.get_blend_shape_name(DISPLAYED_SHAPES)!=CORRECTIVE:
+func extract(base:ArrayMesh,source:ArrayMesh,independent:bool)->bool:
+    var key:=INDEPENDENT_CORRECTIVE if independent else CORRECTIVE
+    if not valid_surface(source,DISPLAYED_SHAPES+1) or source.get_blend_shape_name(DISPLAYED_SHAPES)!=key:
         return false
     var baseline:=base.surface_get_arrays(0)
     if baseline!=source.surface_get_arrays(0):
@@ -104,10 +113,11 @@ func extract(base:ArrayMesh,source:ArrayMesh)->bool:
     var adjusted_normals:PackedVector3Array=exact[Mesh.ARRAY_NORMAL]
     if normals.size()!=BODY_VERTICES or adjusted.size()!=BODY_VERTICES or adjusted_normals.size()!=BODY_VERTICES:
         return false
+    var max_move:=.00301 if independent else .001
     for i in BODY_VERTICES:
         var dp:=adjusted[i]-vertices[i]
         var dn:=adjusted_normals[i]-normals[i]
-        if not dp.is_finite() or not dn.is_finite() or dp.length()>=.001 or dn.length()>.5:
+        if not dp.is_finite() or not dn.is_finite() or dp.length()>=max_move or dn.length()>.5:
             return false
         if dp.length_squared()>1.e-14:
             position_indices.append(i)
@@ -115,11 +125,18 @@ func extract(base:ArrayMesh,source:ArrayMesh)->bool:
         if dn.length_squared()>1.e-12:
             normal_indices.append(i)
             normal_delta.append(dn)
+    if independent:
+        return position_indices.size()==176 and normal_indices.size()<=267 and normal_indices.size()>100
     return position_indices.size()>100 and position_indices.size()<350 and normal_indices.size()<700
 
 func level_for(jaw:float,left:float,right:float)->int:
     if not enabled:
         return 0
+    if is_independent:
+        # Keep the existing jaw channel untouched; deliberately fade the
+        # partial lip approximation out at rest and in wide openings.
+        return clampi(roundi(LEVELS*smoothstep(.055,.20,jaw)*(1.-smoothstep(.28,.47,jaw))
+            *(1.-.55*maxf(left,right))),0,LEVELS)
     return clampi(roundi(LEVELS*(1.-smoothstep(0.,.115,jaw))
         *(1.-smoothstep(0.,.13,maxf(left,right)))),0,LEVELS)
 

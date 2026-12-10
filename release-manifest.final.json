@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T04:15:57.749838+00:00",
-  "git_commit": "ccd3f9f1b23d47c67b94af396a7903bcef729b69",
+  "generated_at": "2026-12-10T21:52:22.712723+00:00",
+  "git_commit": "dbf113c19a62a6dfdd0f350032c6ba0fe63fd911",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7a7d797c2f7ec877d92c7b6a77fb0397f5b5d14cab3fe2c5e55fd38e60f58e0d",
+  "release_digest": "sha256:0b2ed861391832c203a1cbf5cdf417322944b6508d18b9a47def3b5d0403d621",
   "file_count": 1285,
   "files": [
     {
@@ -2638,7 +2638,7 @@
     },
     {
       "path": "core/scripts/story_actor_review/mouth_trial.gd",
-      "sha256": "87163a249d310150da034489cb83a223626e831c212fbb50c176c73daf00c686"
+      "sha256": "af1636b53050342d2176cc36ef2e290735d6be65c3698a28e217a73378375fbc"
     },
     {
       "path": "core/scripts/story_actor_review/pose_memory.gd",
@@ -2646,11 +2646,11 @@
     },
     {
       "path": "core/scripts/story_actor_review/review.gd",
-      "sha256": "be6bfabcad41e3127a105d8a9d1e0d6734b2c58f31728cc45d20523a1560cc44"
+      "sha256": "efdd4769dade2f031b02ebc709677860207807e0b2eebb24233e29b268aee4ca"
     },
     {
       "path": "core/scripts/story_actor_review_launch.py",
-      "sha256": "f78323c03536799cd844a5c88df8becc1a1cb55bc2a17e58a3808be5e2380373"
+      "sha256": "3b188f91a07e9811be270f6d3e8286f02b2e14feff1e54479a80962d88fef36d"
     },
     {
       "path": "core/scripts/story_bench_blender.py",

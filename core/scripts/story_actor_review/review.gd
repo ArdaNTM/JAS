@@ -209,7 +209,7 @@ func face_region()->AABB:
 
 func _start()->void:
     var args:=OS.get_cmdline_user_args()
-    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2] not in ["iris-denemesi","dudak-denemesi","merkez-dudak-denemesi"]):
+    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2] not in ["iris-denemesi","dudak-denemesi","merkez-dudak-denemesi","bagimsiz-dudak-denemesi"]):
         fail("Yerel plan onayı ve inceleme kipi gerekli.")
         return
     var figure:=read_model(args[0])
@@ -224,13 +224,14 @@ func _start()->void:
             figure.free()
             fail("Açıkça seçilen sabit Derin iris denemesi doğrulanamadı.")
             return
-    if args.size()==3 and args[2] in ["dudak-denemesi","merkez-dudak-denemesi"]:
+    if args.size()==3 and args[2] in ["dudak-denemesi","merkez-dudak-denemesi","bagimsiz-dudak-denemesi"]:
         var central:=args[2]=="merkez-dudak-denemesi"
-        var leaf:=MouthTrial.CENTRAL_LEAF if central else MouthTrial.LEAF
-        var size:=MouthTrial.CENTRAL_BYTES if central else MouthTrial.BYTES
-        var pin:=MouthTrial.CENTRAL_SHA if central else MouthTrial.SHA
+        var independent:=args[2]=="bagimsiz-dudak-denemesi"
+        var leaf:=MouthTrial.INDEPENDENT_LEAF if independent else (MouthTrial.CENTRAL_LEAF if central else MouthTrial.LEAF)
+        var size:=MouthTrial.INDEPENDENT_BYTES if independent else (MouthTrial.CENTRAL_BYTES if central else MouthTrial.BYTES)
+        var pin:=MouthTrial.INDEPENDENT_SHA if independent else (MouthTrial.CENTRAL_SHA if central else MouthTrial.SHA)
         var data:=read_exact(leaf,size,pin,size)
-        if data.is_empty() or not mouth.prepare(selected,data,central):
+        if data.is_empty() or not mouth.prepare(selected,data,central,independent):
             figure.free()
             fail("Açıkça seçilen sabit Derin dudak denemesi doğrulanamadı.")
             return
@@ -398,7 +399,7 @@ func build_mouth_controls(controls:VBoxContainer)->void:
     mouth_note=Label.new()
     mouth_menu.accessibility_name="Yerel Derin dudak duruşu"
     mouth_menu.add_item("Özgün ağız",0)
-    mouth_menu.add_item("Merkez dudak duruşu denemesi" if mouth.is_central else "Ayrı dudak duruşu denemesi",1)
+    mouth_menu.add_item("Bağımsız dudak yaklaşması" if mouth.is_independent else ("Merkez dudak duruşu denemesi" if mouth.is_central else "Ayrı dudak duruşu denemesi"),1)
     mouth_menu.select(0)
     mouth_menu.item_selected.connect(request_mouth)
     controls.add_child(mouth_menu)
@@ -422,6 +423,9 @@ func update_mouth_label()->void:
         return
     if not mouth.enabled:
         mouth_note.text="Özgün ağız seçili. Aynı ifadede iki duruşu karşılaştırabilirsin."
+    elif mouth.is_independent:
+        mouth_note.text=("Deneme seçili; dinlenmede veya geniş açıklıkta özgün duruş korunuyor."
+            if mouth.applied_level==0 else "Orta açıklıkta dudaklar yaklaşır; çene ve kayıtlı poz değişmez.")
     elif mouth.applied_level==0:
         mouth_note.text="Deneme seçili; açık çene veya gülümsemede özgün duruş korunuyor."
     else:
@@ -899,7 +903,7 @@ func probe(plan_pin:String)->void:
             return
     var mouth_report:Dictionary={}
     if mouth.target!=null:
-        mouth_report=await probe_mouth()
+        mouth_report=await probe_independent_lip() if mouth.is_independent else await probe_mouth()
         if mouth_report.is_empty():
             fail("Dudak duruşu aynı rig, kadraj ve mimiği korumadı.")
             return
@@ -942,6 +946,68 @@ func same_mouth_surface(before:ArrayMesh,after:ArrayMesh)->bool:
         if not is_finite(b[i]) or (i%4==3 and a[i]!=b[i]) or absf(a[i]-b[i])>.0001:
             return false
     return true
+
+func probe_independent_lip()->Dictionary:
+    var base:=selected.mesh
+    var material:=base.surface_get_material(0)
+    var skin:=selected.skin
+    var rig_path:=selected.skeleton
+    var rig:=selected.get_node_or_null(rig_path)
+    var jaw:=sliders["jawOpen"] as HSlider
+    var smile:=sliders["mouthSmileLeft"] as HSlider
+    pairing.set_pressed(false)
+    memory=PoseModel.new()
+    set_visible_pose(memory.values())
+    if mouth.enabled or mouth_menu.selected!=0 or base!=mouth.original or rig==null:
+        return {}
+    var closed:=snapshot()
+    mouth_menu.item_selected.emit(1)
+    if not mouth.enabled or mouth.applied_level!=0 or not snapshot_equal(closed,snapshot()):
+        return {}
+    mouth_menu.item_selected.emit(0)
+    jaw.value=.25
+    pairing.set_pressed(true)
+    request_closeup(2)
+    await process_frame
+    await process_frame
+    var front:=camera.transform
+    var side:=side_camera.transform
+    var before:=snapshot()
+    var oral:=attached_snapshot()
+    var weights:=mouth_weights()
+    var remembered:=memory.values()
+    var depth:=memory.undo_depth()
+    var started:=Time.get_ticks_usec()
+    mouth_menu.item_selected.emit(1)
+    var bake_us:=Time.get_ticks_usec()-started
+    var alteration:=movement(before,snapshot())
+    if (mouth.applied_level!=MouthTrial.LEVELS or selected.mesh==base or alteration[0]<150
+        or alteration[0]>190 or alteration[1]<=.0025 or alteration[1]>.00301
+        or not attached_equal(oral,attached_snapshot()) or not same_mouth_surface(base,selected.mesh)
+        or selected.mesh.surface_get_material(0)!=material or selected.skin!=skin
+        or selected.get_node_or_null(rig_path)!=rig or not pair_enabled or camera.transform!=front
+        or side_camera.transform!=side or weights!=mouth_weights()
+        or depth!=memory.undo_depth() or memory.values()!=remembered or not sliders_still(remembered)):
+        return {}
+    mouth_menu.item_selected.emit(0)
+    if selected.mesh!=base or not snapshot_equal(before,snapshot()) or mouth_weights()!=weights:
+        return {}
+    pairing.set_pressed(false)
+    mouth_menu.item_selected.emit(1)
+    smile.value=.4
+    if mouth.applied_level!=12 or selected.mesh==base:
+        return {}
+    jaw.value=LIMIT
+    if mouth.applied_level!=0 or selected.mesh!=base:
+        return {}
+    jaw.value=.0
+    if mouth.applied_level!=0 or selected.mesh!=base:
+        return {}
+    mouth_menu.item_selected.emit(0)
+    return {"glb_sha256":mouth.source_pin,"notr_ve_genis_dokunulmadi":true,
+        "ayni_yedi_mimik_ve_iskelet":true,"orta_aciklik_yerel_kose":alteration[0],
+        "orta_aciklik_yerel_metre":alteration[1],"ayni_iki_kamera":true,
+        "tek_deneme_geometri_us":bake_us,"geri_donus_ayni_ag":true,"gorsel_kabul":false}
 
 func probe_mouth()->Dictionary:
     if mouth.enabled or mouth_menu.selected!=0 or selected.mesh!=mouth.original:
