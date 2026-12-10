@@ -55,12 +55,16 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
           <input type="radio" name={identity + "-profile"} value={appearance.id}
             checked={preview === appearance.id} onChange={() => setPreview(appearance.id)}
             aria-labelledby={identity + "-" + appearance.id + "-label"}
-            aria-describedby={identity + "-" + appearance.id} />
+            aria-describedby={identity + "-" + appearance.id +
+              (selected === appearance.id ? " " + identity + "-" + appearance.id + "-applied" : "")} />
           <span>
             <strong id={identity + "-" + appearance.id + "-label"}>{appearance.label}</strong>
             <small id={identity + "-" + appearance.id}>{appearance.description}</small>
           </span>
-          {selected === appearance.id && <span className="crest-profile-applied" aria-label="Uygulanan görünüm">Etkin</span>}
+          {selected === appearance.id && <span className="crest-profile-applied">
+            <span aria-hidden="true">Etkin</span>
+            <span hidden id={identity + "-" + appearance.id + "-applied"}>Şu anda kullanılan yüzey.</span>
+          </span>}
         </label>
       ))}
     </fieldset>
