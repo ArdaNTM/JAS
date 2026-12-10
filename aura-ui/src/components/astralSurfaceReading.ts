@@ -30,10 +30,13 @@ export function surfaceReadingOffset(key:string, geometry:ReadingGeometry):numbe
   }
 }
 
-export function readSurfaceGallery(gallery:HTMLDivElement,key:string) {
+type ReadingEdge = "Home" | "End";
+const readingEdges = new WeakMap<Element, ReadingEdge | null>();
+
+function galleryGeometry(gallery: HTMLDivElement) {
   const panel=gallery.closest<HTMLDivElement>(".crest-links");
   const window=gallery.ownerDocument.defaultView;
-  if (!panel||!window) return false;
+  if (!panel||!window) return null;
   const view=window.visualViewport;
   const scrollport=panel.getBoundingClientRect();
   const region=gallery.getBoundingClientRect();
@@ -42,14 +45,43 @@ export function readSurfaceGallery(gallery:HTMLDivElement,key:string) {
   const visualBottom=visualTop+(view?.height??window.innerHeight);
   const top=Math.max(visualTop,scrollport.top+(Number.parseFloat(scrollStyle.scrollPaddingBlockStart)||0))+4;
   const bottom=Math.min(visualBottom,scrollport.bottom-(Number.parseFloat(scrollStyle.scrollPaddingBlockEnd)||0))-4;
-  if (bottom<=top) return false;
-  if (key==="entering" && region.top>=top && region.bottom<=bottom) return false;
-  const next=surfaceReadingOffset(key==="entering"?"Home":key,{
+  if (bottom<=top) return null;
+  return { panel, top, bottom, region, geometry: {
     scrollTop:panel.scrollTop,contentHeight:panel.scrollHeight,viewportHeight:panel.clientHeight,
     laneTop:top,laneBottom:bottom,itemTop:region.top,itemBottom:region.bottom,
     lineHeight:Number.parseFloat(window.getComputedStyle(gallery).lineHeight),
-  });
+  }};
+}
+
+export function readSurfaceGallery(gallery:HTMLDivElement,key:string) {
+  const lane=galleryGeometry(gallery);
+  if (!lane) return false;
+  if (key==="entering" && lane.region.top>=lane.top && lane.region.bottom<=lane.bottom) {
+    readingEdges.set(gallery,null);
+    return false;
+  }
+  const action=key==="entering"?"Home":key;
+  const next=surfaceReadingOffset(action,lane.geometry);
   if (next===null) return false;
-  panel.scrollTop=next;
+  readingEdges.set(gallery,action==="Home"||action==="End"?action:null);
+  lane.panel.scrollTop=next;
   return true;
+}
+
+/** Geometry changes retain the reader's explicit edge, not the top of a tall focused element. */
+export function preserveAstralGalleryReading(panel: HTMLDivElement) {
+  const gallery=panel.ownerDocument.activeElement;
+  if (!(gallery instanceof HTMLDivElement)||!readingEdges.has(gallery)) return false;
+  const lane=galleryGeometry(gallery);
+  if (!lane||lane.panel!==panel) return false;
+  const edge=readingEdges.get(gallery);
+  if (!edge) return lane.region.bottom>lane.top&&lane.region.top<lane.bottom;
+  const next=surfaceReadingOffset(edge,lane.geometry);
+  if (next===null) return false;
+  lane.panel.scrollTop=next;
+  return true;
+}
+
+export function releaseAstralGalleryEdge(target: EventTarget | null) {
+  if (target instanceof Element&&readingEdges.has(target)) readingEdges.set(target,null);
 }
