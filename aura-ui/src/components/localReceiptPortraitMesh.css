@@ -1,0 +1,77 @@
+.receipt-native-mesh,
+.receipt-native-mesh-editor,
+.receipt-native-mesh-summary,
+.receipt-native-mesh-controls {
+  display: grid;
+  gap: .55rem;
+  min-inline-size: 0;
+}
+.receipt-native-mesh > button {
+  justify-self: start;
+}
+.receipt-native-mesh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+.receipt-native-mesh figure {
+  margin: 0;
+  min-inline-size: 0;
+}
+.receipt-native-mesh canvas {
+  display: block;
+  inline-size: min(100%, 42rem);
+  block-size: clamp(11rem, 55vw, 22rem);
+  border-radius: .6rem;
+  background: #101e29;
+}
+.receipt-native-mesh figcaption {
+  max-inline-size: 66ch;
+  margin-block-start: .25rem;
+}
+.receipt-native-mesh-controls {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+}
+.receipt-native-mesh-controls label {
+  display: grid;
+}
+.receipt-native-mesh input {
+  max-inline-size: 100%;
+}
+.receipt-native-mesh code {
+  overflow-wrap: anywhere;
+}
+.receipt-native-surface,
+.receipt-native-surface-choice {
+  display: grid;
+  gap: .55rem;
+  min-inline-size: 0;
+}
+.receipt-native-surface-choice label {
+  display: inline-flex;
+  gap: .35rem;
+  align-items: baseline;
+}
+.receipt-native-surface select {
+  max-inline-size: 100%;
+}
+.receipt-native-swatch-list {
+  display: grid;
+  gap: .45rem;
+  padding-inline-start: .45rem;
+}
+.receipt-native-swatch-list li {
+  display: flex;
+  gap: .5rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.receipt-native-swatch {
+  border: 1px solid currentColor;
+  border-radius: .2rem;
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  flex: none;
+  margin-block-start: .15rem;
+}

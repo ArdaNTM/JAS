@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from "react";
-import {compareSelectedPortraitCopies,mergePortraitCopySnapshot,type PortraitCopySnapshot,type PortraitProductionProof} from "../spatial/storyPortraitProduction";
+import {compareSelectedPortraitCopies,completePortraitCopyObservation,mergePortraitCopySnapshot,type PortraitCopySnapshot,type PortraitProductionProof} from "../spatial/storyPortraitProduction";
 
 const labels={aynı:"Makbuzla aynı","farklı":"Makbuzdan farklı","seçilmedi":"Seçilmedi"};
 
-export default function LocalPortraitCopyCheck({proof}:{proof:PortraitProductionProof}) {
+export default function LocalPortraitCopyCheck({proof,onObservation}:{proof:PortraitProductionProof;
+  onObservation?:(observed:PortraitProductionProof|null)=>void}) {
   const input=useRef<HTMLInputElement|null>(null);
   const current=useRef<AbortController|null>(null);
   const [snapshot,setSnapshot]=useState<PortraitCopySnapshot|null>(null);
@@ -14,6 +15,7 @@ export default function LocalPortraitCopyCheck({proof}:{proof:PortraitProduction
   function forget(){
     current.current?.abort();
     current.current=null;
+    onObservation?.(null);
     setSnapshot(null);
     setError("");
     setBusy(false);
@@ -31,12 +33,16 @@ export default function LocalPortraitCopyCheck({proof}:{proof:PortraitProduction
   async function check(copies:File[]){
     current.current?.abort();
     setError("");
+    onObservation?.(null);
     const ticket=new AbortController();
     current.current=ticket;
     setBusy(true);
     try {
       const observed=await compareSelectedPortraitCopies(proof,copies,ticket.signal);
-      if (current.current===ticket) setSnapshot(prior=>mergePortraitCopySnapshot(proof,prior,observed));
+      if (current.current===ticket) {
+        setSnapshot(prior=>mergePortraitCopySnapshot(proof,prior,observed));
+        if(completePortraitCopyObservation(proof,observed))onObservation?.(proof);
+      }
     } catch (reason) {
       if (current.current===ticket) setError(reason instanceof Error?reason.message:"Seçilen yerel dosyalar okunamadı.");
     } finally {

@@ -59,6 +59,10 @@ try {
     const configured=options??optionRows.map(row=>row[0]);
     let acknowledgedProduction=null,browserReceipt=null,echoedSelection=null;
     const stockProbe=process.argv.includes("--stock-focus-probe");
+    const exerciseReopenFile=process.argv.includes("--exercise-reopen-file");
+    const exerciseNativeMesh=process.argv.includes("--exercise-native-mesh");
+    const exerciseNativeMaterial=process.argv.includes("--exercise-native-material");
+    const exerciseNativeSchedule=process.argv.includes("--exercise-native-material-schedule");
     const stockExpiry=process.argv.includes("--stock-expired-review");
     const exerciseExpiry=width===390&&(stockExpiry||process.argv.includes("--exercise-expired-review"));
 
@@ -431,6 +435,342 @@ try {
     const reopenId=await showDetails(reopen,"Yerel inceleme kimliği").textContent();
     assert.equal(reopenId,token,"success exposes its own exact earlier review and no replacement ID");
     assert.equal(writes.length,sentAtReload,"disclosing local reopen instructions must not request or persist anything");
+    async function readNativeFiles(){
+      const artifactRoot=process.env.AURA_TEST_ARTIFACTS_ROOT;
+      assert.ok(artifactRoot,"native round-trip requires the isolated local fixture root");
+      // The test runner supplies selected OS files, not a production or fixture asset HTTP endpoint.
+      const native=(await readdir(artifactRoot,{withFileTypes:true}))
+        .filter(entry=>entry.isDirectory()&&entry.name.startsWith("yalniz-kurgusal-mcp-"));
+      assert.equal(native.length,1,"explicit isolated fixture root has one owned workspace");
+      const expected=acknowledgedProduction.makbuz.files;
+      const names=Object.keys(expected);
+      assert.equal(names.length,5);
+      return Promise.all(names.map(async name=>{
+        assert.match(name,/^(?:manifest\.json|(?:karakter-jale|mekan-[a-z0-9-]+)\.(?:blend|glb))$/u);
+        const bytes=await readFile(join(artifactRoot,native[0].name,"explicit-private-workspace",job,name));
+        assert.equal(SHA(bytes),expected[name]);
+        return {name,buffer:bytes,mimeType:name.endsWith(".json")?"application/json":"application/octet-stream"};
+      }));
+    }
+    let reopenFile;
+    const reopenName="portre-yeniden-acma.json";
+    if(exerciseReopenFile){
+      const exportButton=reopen.getByRole("button",{name:"Yeniden açma dosyasını kaydet",exact:true});
+      const originalCopies=result.getByRole("region",{name:"Yerel paket kopyalarını karşılaştır",exact:true});
+      const originalPicker=originalCopies.getByLabel("Makbuzla karşılaştırılacak yerel dosyaları seç",{exact:true});
+      const observedFiles=await readNativeFiles();
+      assert.equal(await exportButton.isDisabled(),true,"an HTTP receipt alone does not verify selected local copies");
+      await originalPicker.setInputFiles(observedFiles.slice(0,2));
+      await originalCopies.getByRole("status").getByText(/2 aynı/u).waitFor();
+      await originalPicker.setInputFiles(observedFiles.slice(2));
+      await originalCopies.getByRole("status").getByText(/bütün dosyalar seçildikleri anda/u).waitFor();
+      assert.equal(await exportButton.isDisabled(),true,"accumulated results from different times cannot enable export");
+      const wrongManifest=observedFiles.map(entry=>entry.name==="manifest.json"
+        ? {...entry,buffer:Buffer.concat([entry.buffer,Buffer.from(" ")])}:entry);
+      await originalPicker.setInputFiles(wrongManifest);
+      await originalCopies.getByRole("status").getByText(/4 aynı, 1 farklı/u).waitFor();
+      assert.equal(await exportButton.isDisabled(),true,"selecting a stale copy set must not enable export");
+      await originalPicker.setInputFiles(observedFiles);
+      await reopen.getByText(/beş dosya tek seçimde eşleşti/u).waitFor();
+      assert.equal(await exportButton.isEnabled(),true);
+      await originalPicker.setInputFiles([observedFiles[0]]);
+      await originalCopies.getByRole("status").getByText(/bütün dosyalar seçildikleri anda/u).waitFor();
+      assert.equal(await exportButton.isDisabled(),true,"an intervening partial observation clears the exact full observation");
+      await originalPicker.setInputFiles(observedFiles);
+      await reopen.getByText(/beş dosya tek seçimde eşleşti/u).waitFor();
+      if(exerciseNativeMesh){
+        const meshBox=result.getByRole("region",{name:"Makbuzdaki tek karakteri teknik olarak aç",exact:true});
+        await meshBox.waitFor({timeout:4000});
+        const toggle=meshBox.getByRole("button",{name:"Karakter ağ görünümünü aç",exact:true});
+        await toggle.press("Enter");
+        const selectMesh=meshBox.getByLabel("Doğrulanan makbuzdaki karakter GLB’si",{exact:true});
+        assert.equal(await selectMesh.evaluate(element=>element===document.activeElement),true);
+        const exact=observedFiles.find(entry=>entry.name==="karakter-jale.glb");
+        const room=observedFiles.find(entry=>entry.name.startsWith("mekan-")&&entry.name.endsWith(".glb"));
+        assert.ok(exact&&room);
+        const meshSummary=meshBox.getByRole("region",{name:"Tek karakterin doğrulanan GLB ağı",exact:true});
+        await selectMesh.setInputFiles(room);
+        await meshBox.getByRole("alert").getByText(/bu doğrulanan yerel makbuzdaki dosya değil/u).waitFor();
+        assert.equal(await meshSummary.count(),0);
+        await selectMesh.setInputFiles({...room,name:exact.name});
+        await meshBox.getByRole("alert").getByText(/bu doğrulanan yerel makbuzdaki dosya değil/u).waitFor();
+        assert.equal(await meshSummary.count(),0,"renaming the room bytes cannot open their mesh");
+        await selectMesh.setInputFiles(exact);
+        await meshSummary.getByRole("status").getByText(/karakterin nötr geometri ağı açıldı/u).waitFor();
+        const canvas=meshSummary.getByRole("img",{name:"Seçili karakterin yerel tel kafes çizimi",exact:true});
+        const readCanvas=()=>canvas.evaluate(canvas=>{
+          const ctx=canvas.getContext("2d");
+          const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+          let colored=0,stamp=0;
+          for(let index=0;index<pixels.length;index+=4){
+            if(pixels[index+1]>80){colored++;stamp=(stamp+Math.imul(index,pixels[index+1]))>>>0;}
+          }
+          return {colored,stamp,width:canvas.width,height:canvas.height};
+        });
+        async function renderFrame(){await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
+        await renderFrame();
+        const front=await readCanvas();
+        assert.ok(front.colored>150&&front.width<=980&&front.height<=680,"real receipt GLB produced visible bounded pixels");
+        await meshSummary.getByRole("slider",{name:"Yerel karakter ağının yönü"}).press("End");
+        await renderFrame();
+        const side=await readCanvas();
+        assert.ok(side.colored>150);
+        if(process.env.AURA_MESH_REVIEW_SCREENSHOT){
+          await canvas.screenshot({path:join(process.env.AURA_MESH_REVIEW_SCREENSHOT,`native-jale-technical-${width}.png`)});
+        }
+        assert.notEqual(side.stamp,front.stamp,"turning real geometry changes actual canvas pixels");
+        await meshSummary.getByRole("button",{name:"Ağı ön görünüme al",exact:true}).click();
+        await renderFrame();
+        assert.deepEqual(await readCanvas(),front,"return to front produces same actual pixels");
+        if(exerciseNativeMaterial){
+          const materialMode=meshSummary.getByRole("radio",{name:"Yüzey taban renkleri",exact:true});
+          await materialMode.waitFor({timeout:4000});
+          const sourceDoc=realGlb(exact.buffer);
+          const rawMaterials=sourceDoc.materials;
+          assert.ok(rawMaterials?.length>1,"native test needs genuine distinct authored materials");
+          const used=new Set(sourceDoc.meshes.flatMap(mesh=>mesh.primitives.map(primitive=>primitive.material)));
+          assert.ok(used.size>1);
+          const timings=await page.evaluateHandle(observeSchedule=>{
+            const oldRequest=window.requestAnimationFrame;
+            const oldPut=CanvasRenderingContext2D.prototype.putImageData;
+            const samples=[];
+            const originalObserver=window.ResizeObserver;
+            const observation={attached:0,detached:0,delivered:0};
+            const liveObservers=new Map();
+            let frameStarted=null;
+            let peakActiveNotifications=0;
+            const isSurface=element=>element.getAttribute("aria-label")==="Tek karakterin dokusuz yerel taban renkleri";
+            if(observeSchedule)window.ResizeObserver=class extends originalObserver {
+              constructor(callback){
+                super((entries,observer)=>{
+                  const actual=entries.filter(entry=>isSurface(entry.target));
+                  if(actual.length&&liveObservers.has(observer)){
+                    observation.delivered++;
+                    liveObservers.set(observer,{callback,entries});
+                  }
+                  callback(entries,observer);
+                });
+                this.meshCallback=callback;
+              }
+              observe(element,options){
+                if(isSurface(element)&&!liveObservers.has(this)){
+                  observation.attached++;
+                  liveObservers.set(this,{callback:this.meshCallback,entries:[]});
+                  peakActiveNotifications=Math.max(peakActiveNotifications,liveObservers.size);
+                }
+                return super.observe(element,options);
+              }
+              disconnect(){
+                if(liveObservers.delete(this))observation.detached++;
+                return super.disconnect();
+              }
+            };
+            window.requestAnimationFrame=function(callback){
+              return oldRequest.call(window,time=>{
+                frameStarted=performance.now();
+                try{callback(time);}finally{frameStarted=null;}
+              });
+            };
+            CanvasRenderingContext2D.prototype.putImageData=function(...args){
+              const value=oldPut.apply(this,args);
+              if(frameStarted!==null&&this.canvas.getAttribute("aria-label")==="Tek karakterin dokusuz yerel taban renkleri")
+                samples.push(performance.now()-frameStarted);
+              return value;
+            };
+            return {samples,
+              readObserver:()=>({...observation,active:liveObservers.size,peak:peakActiveNotifications}),
+              repeatIdenticalNotification(){
+                for(const [observer,{callback,entries}] of liveObservers)
+                  if(entries.length)callback(entries,observer);
+              },stop(){
+              window.ResizeObserver=originalObserver;
+              window.requestAnimationFrame=oldRequest;
+              CanvasRenderingContext2D.prototype.putImageData=oldPut;
+            }};
+          },exerciseNativeSchedule);
+          await materialMode.check();
+          const palette=meshSummary.getByRole("region",{name:"Makbuzdaki yerel GLB yüzeyleri",exact:true});
+          const surfaces=palette.getByRole("img",{name:"Tek karakterin dokusuz yerel taban renkleri",exact:true});
+          function captureSurfaceFrame({canvas,requireComplete}){
+            const ctx=canvas?.getContext("2d");
+            if(!ctx)return null;
+            const {width,height}=canvas;
+            const data=ctx.getImageData(0,0,width,height).data;
+            const colors=new Set();
+            let checksum=0,hits=0,opaque=0;
+            for(let i=0;i<data.length;i+=4){
+              if(data[i+3]!==255)continue;
+              opaque++;
+              if(data[i]===16&&data[i+1]===30&&data[i+2]===41)continue;
+              const rgb=(data[i]<<16)+(data[i+1]<<8)+data[i+2];
+              hits++;
+              checksum=(checksum+Math.imul(i,rgb))>>>0;
+              colors.add(rgb);
+            }
+            const captured={checksum,hits,colors:colors.size,width,height,opaque};
+            if(requireComplete&&(width>432||height>432||opaque!==width*height||hits<=120||colors.size<=1))return null;
+            return captured;
+          }
+          const canvasElement=await surfaces.elementHandle();
+          const fingerprints=()=>page.evaluate(captureSurfaceFrame,{canvas:canvasElement,requireComplete:false});
+          let nativeSize;
+          try{
+            // Read, validate, and return the actual pixels in the same page
+            // turn. ResizeObserver can otherwise clear a previously observed
+            // alpha pixel before a second Playwright call reads its frame.
+            const captured=await page.waitForFunction(captureSurfaceFrame,{canvas:canvasElement,requireComplete:true},
+              {polling:"raf",timeout:5000});
+            try{nativeSize=await captured.jsonValue();}
+            finally{await captured.dispose();}
+          }catch(error){
+            const last=await fingerprints().catch(()=>null);
+            const caption=await palette.locator("figcaption").textContent({timeout:1000}).catch(()=>null);
+            throw Error(`No complete native base-color frame at ${width}px: ${JSON.stringify({last,caption})}`,{cause:error});
+          }
+          assert.ok(nativeSize.width<=432&&nativeSize.height<=432&&nativeSize.opaque===nativeSize.width*nativeSize.height
+            &&nativeSize.hits>120&&nativeSize.colors>1,"distinct native base-color pixels drawn without textures");
+          const nextPaint=async(update)=>{
+            await timings.evaluate(handle=>handle.samples.splice(0));
+            await update();
+            await timings.evaluate(handle=>new Promise((resolve,reject)=>{
+              let frames=0;
+              const watch=()=>{
+                if(handle.samples.length)resolve(null);
+                else if(++frames>100)reject(Error("The material canvas did not present a new bounded frame."));
+                else requestAnimationFrame(watch);
+              };
+              requestAnimationFrame(watch);
+            }));
+          };
+          const chooser=palette.getByRole("combobox",{name:"Vurgulanacak yerel yüzey",exact:true});
+          assert.equal(await chooser.getByRole("option").count(),used.size+1);
+          await palette.locator("summary").press("Enter");
+          const rows=palette.locator("li");
+          assert.equal(await rows.count(),used.size);
+          for(const [id,material] of rawMaterials.entries()){
+            if(!used.has(id))continue;
+            const named=rows.filter({has:page.getByText(`${id+1} · ${material.name}`,{exact:true})});
+            assert.equal(await named.count(),1,"each actual authored native material is listed");
+            const factors=material.pbrMetallicRoughness?.baseColorFactor?.slice(0,3)??[1,1,1];
+            const expected=factors.map(x=>new Intl.NumberFormat("tr-TR",{maximumFractionDigits:3}).format(x)).join(" / ");
+            assert.ok((await named.innerText()).includes("Doğrusal RGB: "+expected));
+          }
+          // Find one surface actually visible in this geometry frame. An
+          // occluded material is allowed not to change pixel colors.
+          // A manual responsive resize gives both contrast frames the same
+          // coordinates, rather than comparing a deadline-downscaled frame
+          // to an earlier full-resolution frame under shared CI load.
+          await nextPaint(()=>surfaces.evaluate(canvas=>{
+            canvas.style.maxInlineSize="292px";
+            canvas.style.maxBlockSize="246px";
+          }));
+          let provedContrast=false;
+          const materialIds=[...used].filter(id=>id!==undefined);
+          for(const id of materialIds){
+            await nextPaint(()=>chooser.selectOption(String(id)));
+            const highlighted=await fingerprints();
+            await nextPaint(()=>chooser.selectOption(""));
+            const unhighlighted=await fingerprints();
+            // The deliberately adaptive raster can differ by resolution
+            // under shared CPU scheduling. Compare coverage without treating
+            // fallback resolution itself as a geometry change.
+            if(highlighted.width!==unhighlighted.width||highlighted.height!==unhighlighted.height)continue;
+            assert.equal(highlighted.hits,unhighlighted.hits,"same-resolution highlighting keeps geometry coverage");
+            if(highlighted.checksum!==unhighlighted.checksum){provedContrast=true;break;}
+          }
+          assert.ok(provedContrast,"a genuine native material changes colors, then reset restores unhighlighted colors");
+          if(process.env.AURA_MATERIAL_REVIEW_SCREENSHOT){
+            await surfaces.screenshot({path:join(process.env.AURA_MATERIAL_REVIEW_SCREENSHOT,`native-jale-taban-renkleri-${width}.png`)});
+          }
+          const angle=meshSummary.getByRole("slider",{name:"Yerel karakter ağının yönü"});
+          await nextPaint(()=>angle.evaluate(input=>{
+            const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
+            for(const position of ["6","15","24","30","33","36"]){
+              set.call(input,position);
+              input.dispatchEvent(new Event("input",{bubbles:true}));
+            }
+          }));
+          await renderFrame();
+          assert.equal(await angle.inputValue(),"36");
+          const burst=await timings.evaluate(handle=>handle.samples.slice());
+          if(exerciseNativeSchedule){
+            const observed=await timings.evaluate(handle=>handle.readObserver());
+            assert.equal(observed.active,1,"native material surface has one live resize observer");
+            assert.ok(observed.delivered>=1,"native browser delivered size changes");
+            assert.equal(observed.attached,1,`changing controls must not replace the live ResizeObserver: ${JSON.stringify(observed)}`);
+            assert.equal(observed.detached,0,"a live native GLB view does not detach its observer on controls");
+            await timings.evaluate(handle=>{handle.samples.splice(0);handle.repeatIdenticalNotification();});
+            await renderFrame();
+            const repeated=await timings.evaluate(handle=>handle.samples.slice());
+            assert.deepEqual(repeated,[],"an identical resize callback must not redraw an already complete slot");
+            console.log(`PASS ${width} exact native material scheduling: ${observed.attached} observer attached, ${observed.delivered} actual deliveries, 1 active (peak ${observed.peak}); synthetic duplicate notification paints 0 frames.`);
+          }
+          await timings.evaluate(handle=>handle.stop());
+          assert.ok(burst.length>=1&&burst.length<=2,"a synchronous slider burst coalesces into final-frame drawing");
+          assert.ok(burst.every(ms=>Number.isFinite(ms)&&ms<250),"native diagnostic should not block a sustained browser turn");
+          console.log(`PASS ${width} base-color responsiveness: 6 slider events → ${burst.length} draw(s), CPU canvas callback ${burst.map(ms=>ms.toFixed(2)).join("/")} ms.`);
+          await meshSummary.getByRole("button",{name:"Ağı ön görünüme al",exact:true}).click();
+          await renderFrame();
+          if(width===390){
+            // JS clock only in this isolated browser task. Exercises the
+            // actual client's two attempts + no incomplete frame publication.
+            const restore=await page.evaluateHandle(()=>{
+              const original=performance.now;
+              let ticks=0;
+              Object.defineProperty(performance,"now",{configurable:true,value:()=>original.call(performance)+(++ticks)*60});
+              return ()=>{delete performance.now;};
+            });
+            try{
+              await chooser.selectOption(String([...used].find(id=>id!==undefined)));
+              await palette.getByText(/^Çizim bütçesi aşıldı/u).waitFor();
+              assert.equal((await fingerprints()).hits,0,"budget failure publishes no partial image");
+            }finally{await restore.evaluate(stop=>stop());}
+            await chooser.selectOption("");
+            await page.waitForFunction(()=>{
+              const canvas=document.querySelector('[aria-label="Tek karakterin dokusuz yerel taban renkleri"]');
+              return canvas?.getContext("2d")?.getImageData(0,0,1,1).data[3]===255;
+            },null,{timeout:5000});
+            console.log("PASS 390 synthetic scheduling budget: both CPU attempts decline, no partial image; real clock restores original view.");
+          }
+          await meshSummary.getByRole("radio",{name:"Tel kafes",exact:true}).check();
+          await renderFrame();
+          assert.deepEqual(await readCanvas(),front,"switching back restores the original wireframe mode");
+          assert.equal(writes.length,sentAtReload,"the material view does not reread authority or submit production");
+          console.log(`PASS ${width} native GLB base color: ${used.size} actual material slots; ${nativeSize.hits} colored pixels at native size, exact palette factors, isolated highlight/reset, no texture or request.`);
+        }
+
+        assert.ok(!(await meshBox.evaluate(element=>element.scrollWidth-element.clientWidth>2)),"mesh stays inside selected drawer");
+        await originalPicker.setInputFiles([exact]);
+        await originalCopies.getByRole("status").getByText(/bütün dosyalar seçildikleri anda/u).waitFor();
+        assert.equal(await meshSummary.count(),0,"a later partial observation invalidates the displayed mesh");
+        assert.equal(await exportButton.isDisabled(),true);
+        await originalPicker.setInputFiles(observedFiles);
+        await reopen.getByText(/beş dosya tek seçimde eşleşti/u).waitFor();
+        assert.equal(await meshSummary.count(),0,"revalidating the package does not reopen the file or preview");
+        assert.equal(writes.length,sentAtReload,"local mesh opening did not submit any request");
+        assert.equal((await observe()).blender_starts,produced.blender_starts);
+        console.log(`PASS ${width} native GLB mesh: correct exact actor only, ${front.colored} front / ${side.colored} side visible pixels; keyboard orbit/reset, no request, no extra Blender launch.`);
+      }
+      const saving=page.waitForEvent("download");
+      await reopen.getByRole("button",{name:"Yeniden açma dosyasını kaydet",exact:true}).press("Enter");
+      const saved=await saving;
+      assert.equal(saved.suggestedFilename(),reopenName);
+      const data=await readFile(await saved.path());
+      const packet=JSON.parse(data);
+      assert.equal(packet.inceleme_kimligi,reopenId);
+      assert.equal(packet.cikti_adi,reopenJob);
+      assert.equal(packet.karakter,"jale");
+      assert.equal(packet.oyku_izi,body.oyku_izi);
+      assert.equal(packet.portre_izi,body.portre_izi);
+      assert.equal(packet.bildirim_izi,acknowledgedProduction.makbuz.manifest_sha256);
+      assert.equal(packet.onizleme_izi,acknowledgedProduction.makbuz.preview_sha256);
+      assert.deepEqual(packet.secenekler,options??null);
+      assert.equal(Object.keys(packet).length,12);
+      assert.ok(!data.includes(Buffer.from(body.oyku)));
+      assert.ok(!data.includes(Buffer.from(body.portre)));
+      assert.equal(writes.length,sentAtReload,"explicit local download makes no request");
+      reopenFile={data,packet};
+    }
     await page.reload({waitUntil:"domcontentloaded"});
     await openStudio();
     await local.getByRole("button",{name:"İzinli üretim seçimini aç",exact:true}).click();
@@ -439,7 +779,64 @@ try {
     await prepare.click();
     assert.equal(await previousKey.inputValue(),"","the browser does not automatically recall the ID");
     assert.equal(await local.getByText(reopenId,{exact:true}).count(),0);
-    await previousKey.fill(reopenId);
+    if(reopenFile){
+      const transfer=local.getByRole("region",{name:"Yerel portre yeniden açma dosyasını incele",exact:true});
+      const importFile=transfer.getByLabel("Bu seçim için yerel yeniden açma dosyası",{exact:true});
+      const adopt=transfer.getByRole("button",{name:"Dosyadaki kimliği yalnız makbuz için seç",exact:true});
+      const wrong=Buffer.from(JSON.stringify({...reopenFile.packet,karakter:"ipek"})+"\n");
+      await importFile.setInputFiles(file(reopenName,wrong));
+      await transfer.getByRole("alert").getByText(/ekrandaki öykü, portre, karakter/u).waitFor();
+      assert.equal(await adopt.count(),0);
+      assert.equal(await reattach.isDisabled(),true);
+      assert.equal(writes.length,sentAtReload);
+      if(width===390){
+        const fresh=await request("/incele",body);
+        assert.equal(fresh.status(),202);
+        const freshId=(await fresh.json()).onay_kimligi;
+        const authorized=await context.request.post(new URL("/api/browser-test/portrait-review-decision",origin).href,
+          {data:{approval:freshId}});
+        assert.equal(authorized.status(),200);
+        const freshPacket=Buffer.from(JSON.stringify({...reopenFile.packet,inceleme_kimligi:freshId})+"\n");
+        await importFile.setInputFiles(file(reopenName,freshPacket));
+        await transfer.getByRole("status").getByText(/Henüz yerel inceleme veya makbuz doğrulanmadı/u).waitFor();
+        await adopt.press("Enter");
+        const beforeAttach=writes.length;
+        await reattach.click();
+        await local.getByRole("alert").getByText(/yalnız tamamlanmış bir üretimin makbuzu/u).waitFor();
+        assert.equal(await execute.count(),0,"even a separately approved but unused ID cannot arm production via a saved file");
+        assert.deepEqual(writes.slice(beforeAttach),[{path:api+"/durum",body:{...body,onay_kimligi:freshId}}]);
+        assert.equal((await observe()).blender_starts,produced.blender_starts);
+        await previousKey.fill("");
+        writes.splice(beforeAttach,1);
+      }
+      if(width===390){
+        const tampered=Buffer.from(JSON.stringify({...reopenFile.packet,bildirim_izi:"c".repeat(64)})+"\n");
+        await importFile.setInputFiles(file(reopenName,tampered));
+        await transfer.getByRole("status").getByText(/Henüz yerel inceleme veya makbuz doğrulanmadı/u).waitFor();
+        await adopt.click();
+        await reattach.click();
+        await awaiting.getByRole("status").getByText("Bu tek kullanımlık onay tüketildi.",{exact:true}).waitFor();
+        await receiptButton.click();
+        await local.getByRole("alert").getByText(/beklenen bildirim veya önizleme iziyle eşleşmiyor/u).waitFor();
+        assert.equal(await result.count(),0,"even a real matching reference cannot make modified packet metadata authoritative");
+        const drop=awaiting.getByRole("button",{name:"Eşleşmeyen dosyayı bırak, seçimi koru",exact:true});
+        await drop.focus();
+        await drop.press("Enter");
+        await local.getByRole("region",{name:"İzin bekleyen üretim seçimi",exact:true}).waitFor();
+        assert.equal(await previousKey.inputValue(),"");
+        assert.deepEqual(writes.slice(sentAtReload),[{path:api+"/durum",body:selected},{path:api+"/makbuz",body:selected}]);
+        assert.equal((await observe()).blender_starts,produced.blender_starts);
+        writes.splice(sentAtReload,2);
+      }
+      await importFile.setInputFiles(file(reopenName,reopenFile.data));
+      await transfer.getByRole("status").getByText(/Henüz yerel inceleme veya makbuz doğrulanmadı/u).waitFor();
+      assert.equal(await previousKey.inputValue(),"");
+      await adopt.press("Enter");
+      assert.equal(await previousKey.inputValue(),reopenId);
+      assert.equal(writes.length,sentAtReload,"selecting the matched local ID does not attach it or query status");
+    }else{
+      await previousKey.fill(reopenId);
+    }
     await reattach.click();
     await awaiting.getByRole("status").getByText("Bu tek kullanımlık onay tüketildi.",{exact:true}).waitFor();
     assert.equal(await execute.isDisabled(),true);
@@ -469,6 +866,12 @@ try {
     assert.equal(await result.getByText("karakter-jale.glb",{exact:true}).count(),1);
     assert.equal(await result.getByText("karakter-jale.blend",{exact:true}).count(),1);
     assert.equal(await digest.textContent(),acknowledgedProduction.makbuz.manifest_sha256);
+    if(exerciseReopenFile){
+      await reopen.locator("summary").press("Enter");
+      assert.equal(await reopen.getByRole("button",{name:"Yeniden açma dosyasını kaydet",exact:true}).isDisabled(),true,
+        "an exact readback cannot retain local-copy evidence from before reload");
+      await reopen.locator("summary").press("Enter");
+    }
     const recoveredBody=browserReceipt;
     assert.ok(recoveredBody?.makbuz);
     assert.deepEqual(recoveredBody.makbuz,acknowledgedProduction.makbuz);
@@ -486,19 +889,7 @@ try {
     assert.deepEqual((await observe()).packages,produced.packages,"unchanged bytes, size, inode and mtime of every file, including the binding seal");
     const artifactRoot=process.env.AURA_TEST_ARTIFACTS_ROOT;
     if(artifactRoot) {
-      // The test runner supplies selected OS files, not a production or fixture asset HTTP endpoint.
-      const native=(await readdir(artifactRoot,{withFileTypes:true}))
-        .filter(entry=>entry.isDirectory()&&entry.name.startsWith("yalniz-kurgusal-mcp-"));
-      assert.equal(native.length,1,"explicit isolated fixture root has one owned workspace");
-      const expected=acknowledgedProduction.makbuz.files;
-      const names=Object.keys(expected);
-      assert.equal(names.length,5);
-      const files=await Promise.all(names.map(async name=>{
-        assert.match(name,/^(?:manifest\.json|(?:karakter-jale|mekan-[a-z0-9-]+)\.(?:blend|glb))$/u);
-        const bytes=await readFile(join(artifactRoot,native[0].name,"explicit-private-workspace",job,name));
-        assert.equal(SHA(bytes),expected[name]);
-        return {name,buffer:bytes,mimeType:name.endsWith(".json")?"application/json":"application/octet-stream"};
-      }));
+      const files=await readNativeFiles();
       const fileBytes=key=>files.find(entry=>entry.name===key).buffer;
       const manifestRaw=fileBytes("manifest.json");
       assert.equal(SHA(manifestRaw),acknowledgedProduction.makbuz.manifest_sha256);
@@ -635,7 +1026,7 @@ try {
     assert.deepEqual(final.outputs,produced.outputs);
     assert.deepEqual([errors,outside],[[],[]]);
     await context.close();
-    console.log(`${stockReceiptFocus?"STOCK focus theft":"PASS"} ${width}: ${width===1280?"33 cast / 9 rooms → 1 actor + 1 room, ":""}${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt reopened from the actual result ID, late focus control, successive copy checks and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
+    console.log(`${stockReceiptFocus?"STOCK focus theft":"PASS"} ${width}: ${width===1280?"33 cast / 9 rooms → 1 actor + 1 room, ":""}${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt reopened from the actual result ID or selected versioned local file, late focus control, successive copy checks and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
   }
 } finally { await browser.close(); }
 

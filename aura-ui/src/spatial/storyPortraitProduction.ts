@@ -237,6 +237,22 @@ async function checkedProof(path:"uret"|"makbuz",review:PortraitProductionReview
 
 export type PortraitCopyResult=Readonly<{name:string;state:"aynı"|"farklı"|"seçilmedi"}>;
 export type PortraitCopySnapshot=Readonly<{proof:PortraitProductionProof;rows:readonly PortraitCopyResult[]}>;
+/**
+ * A complete observation is different from accumulated last-seen rows. Only
+ * one successful explicit selection can establish that all copies matched
+ * together. Do not retain File objects, observed bytes, or local paths.
+ */
+export function completePortraitCopyObservation(
+  proof:PortraitProductionProof, observed:readonly PortraitCopyResult[],
+):boolean {
+  if(!proof.files.size||observed.length!==proof.files.size)return false;
+  const seen=new Set<string>();
+  for(const row of observed){
+    if(row.state!=="aynı"||!proof.files.has(row.name)||seen.has(row.name))return false;
+    seen.add(row.name);
+  }
+  return true;
+}
 export function mergePortraitCopySnapshot(
   proof:PortraitProductionProof, prior:PortraitCopySnapshot|null, latest:readonly PortraitCopyResult[],
 ):PortraitCopySnapshot {
