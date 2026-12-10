@@ -206,6 +206,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "core" / "tests" / "test_story_actor_opaque_skin.py",
         ROOT / "core" / "tests" / "test_story_actor_expression_pair_receipt.py",
         ROOT / "core" / "tests" / "test_piper_continuity.py",
+        ROOT / "core" / "tests" / "test_sherpa_onnx_provider.py",
         ROOT / "core" / "tests" / "verify_story_actor_oral_godot.gd",
         ROOT / "core" / "tests" / "verify_story_actor_recipe_native.py",
         ROOT / "core" / "tests" / "test_story_actor_recipe_preflight.py",

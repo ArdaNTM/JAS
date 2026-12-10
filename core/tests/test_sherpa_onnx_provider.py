@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from aura_core.voice.metrics import VoiceLatencyMetrics
 from aura_core.voice.sherpa_onnx import SherpaOnnxConfig
 
@@ -561,5 +563,257 @@ def test_unarmed_wire_batch_publishes_exact_wake_before_the_next_block_finishes(
             finally:
                 finish.set()
                 await asyncio.gather(wake_turn, return_exceptions=True)
+
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize("wake_end", [False, True])
+def test_cold_confirmed_wake_can_reply_without_a_second_native_asr_allocation(tmp_path, monkeypatch, wake_end):
+    import asyncio
+    import threading
+    import httpx
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+    from test_acoustic_pcm_batch import HEADERS, URL, frame, make_app, open_session
+    from test_live_voice_warmup import _serve
+
+    config, binding, _ = _configured_turkish(tmp_path, monkeypatch)
+    recognizer = SherpaOnnxRecognizer(config)
+    entered, finish = threading.Event(), threading.Event()
+    entered_async = asyncio.Event()
+    reference_create = binding.OnlineRecognizer.create_stream
+
+    async def verify():
+        loop = asyncio.get_running_loop()
+
+        def held_duplicate(self):
+            if self.streams:
+                entered.set()
+                loop.call_soon_threadsafe(entered_async.set)
+                assert finish.wait(3)
+            return reference_create(self)
+
+        monkeypatch.setattr(binding.OnlineRecognizer, "create_stream", held_duplicate)
+        async with _serve(make_app(monkeypatch, recognizer)) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=4,
+        ) as client:
+            confirmed = {"session_id": "test", "confirmed": True, **frame(.25)}
+            assert (await client.post(URL + "/pcm", json=confirmed)).status_code == 401
+            assert binding.OnlineRecognizer.streams == []
+            assert (await open_session(client)).status_code == 200
+            validated, = binding.OnlineRecognizer.streams
+            assert validated.locale == "tr-TR" and validated.samples == []
+            binding.KeywordSpotter.result = "AURA"
+            assert not (await client.post(URL + "/pcm", headers=HEADERS, json=confirmed)).json()["wake_detected"]
+            assert validated.samples == []
+
+            binding.KeywordSpotter.result = "HEY_AURA"
+            wake = asyncio.create_task(client.post(URL + "/pcm", headers=HEADERS, json={**confirmed, "end": wake_end}))
+            duplicate = asyncio.create_task(entered_async.wait())
+            try:
+                settled, _ = await asyncio.wait({wake, duplicate}, timeout=2, return_when=asyncio.FIRST_COMPLETED)
+                assert wake in settled and not entered.is_set(), (
+                    "the cold wake was blocked creating a second native stream instead of using the empty validated one"
+                )
+                assert wake.result().status_code == 200
+                assert wake.result().json()["wake_detected"] is True
+                assert wake.result().json()["complete"] is wake_end
+                assert wake.result().json()["transcript"] == ""
+                assert validated.samples == [], "ambient or wake PCM must never enter the selected ASR stream"
+                assert not validated.finished
+                assert binding.OnlineRecognizer.streams == [validated]
+                end = await client.post(URL + "/pcm", headers=HEADERS, json={
+                    "session_id": "test", "confirmed": True, **frame(.5, end=True),
+                })
+                assert end.status_code == 200 and end.json()["transcript"] == "Mavi bir ev göster."
+                assert [block[0] for block in validated.samples] == [.5]
+                assert validated.finished and binding.OnlineRecognizer.extraction_states == [True]
+            finally:
+                finish.set()
+                duplicate.cancel()
+                await asyncio.gather(wake, duplicate, return_exceptions=True)
+
+    asyncio.run(verify())
+
+
+def test_abandoned_and_cut_captures_never_reuse_a_touched_asr_stream(tmp_path, monkeypatch):
+    import asyncio
+    import httpx
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+    from test_acoustic_pcm_batch import HEADERS, URL, frame, make_app
+    from test_live_voice_warmup import _serve
+
+    config, binding, _ = _configured_turkish(tmp_path, monkeypatch)
+    recognizer = SherpaOnnxRecognizer(config)
+
+    async def verify():
+        async with _serve(make_app(monkeypatch, recognizer)) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=4,
+        ) as client:
+            async def start(session_id):
+                result = await client.post(URL, headers=HEADERS, json={
+                    "session_id": session_id, "confirmed": True, "acoustic_chat": True,
+                })
+                assert result.status_code == 200
+
+            async def pcm(session_id, marker, end=False):
+                return await client.post(URL + "/pcm", headers=HEADERS, json={
+                    "session_id": session_id, "confirmed": True, **frame(marker, end=end),
+                })
+
+            async def stop(session_id):
+                assert (await client.delete(URL + "/" + session_id, headers=HEADERS)).status_code == 200
+
+            await start("abandoned-before-audio")
+            validated, = binding.OnlineRecognizer.streams
+            await stop("abandoned-before-audio")
+            assert validated.samples == [] and not validated.finished
+            await start("opened")
+            binding.KeywordSpotter.result = "AURA"
+            ambient = await pcm("opened", .125)
+            assert ambient.status_code == 200 and not ambient.json()["wake_detected"]
+            assert validated.samples == []
+            binding.KeywordSpotter.result = "HEY_AURA"
+            wake_only = await pcm("opened", .25, end=True)
+            assert wake_only.json()["wake_detected"] is True and wake_only.json()["complete"] is True
+            assert not validated.finished  # end belonged to KWS, not to the empty ASR stream.
+            assert (await pcm("opened", .375)).json()["transcript"] == ""
+            assert binding.OnlineRecognizer.streams == [validated]
+            assert [block[0] for block in validated.samples] == [.375]
+            discarded = await client.post(URL + "/pcm", headers=HEADERS, json={
+                "session_id": "opened", "confirmed": True, "discard": True, "pcm_base64": "",
+            })
+            assert discarded.status_code == 200 and discarded.json()["discarded"] is True
+
+            assert (await pcm("opened", .25)).json()["wake_detected"] is True
+            discarded_stream, renewed = binding.OnlineRecognizer.streams
+            assert discarded_stream is validated and renewed is not validated
+            assert renewed.locale == "tr-TR" and renewed.samples == []
+            assert (await pcm("opened", .625, end=True)).json()["transcript"] == "Mavi bir ev göster."
+            assert [block[0] for block in renewed.samples] == [.625]
+            assert [block[0] for block in validated.samples] == [.375] and not validated.finished
+            await stop("opened")
+
+            await start("replacement")
+            assert (await pcm("opened", .25)).status_code == 404
+            assert (await pcm("replacement", .25)).json()["wake_detected"] is True
+            fresh = binding.OnlineRecognizer.streams[-1]
+            assert fresh is not renewed and fresh is not validated and fresh.samples == []
+            await stop("replacement")
+
+    asyncio.run(verify())
+
+
+def test_failed_fresh_wake_allocation_never_arms_a_null_or_old_stream(tmp_path, monkeypatch):
+    import asyncio
+    import httpx
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+    from test_acoustic_pcm_batch import HEADERS, URL, frame, make_app, open_session
+    from test_live_voice_warmup import _serve
+
+    config, binding, _ = _configured_turkish(tmp_path, monkeypatch)
+    recognizer = SherpaOnnxRecognizer(config)
+    reference_create = binding.OnlineRecognizer.create_stream
+
+    async def verify():
+        async with _serve(make_app(monkeypatch, recognizer)) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=4,
+        ) as client:
+            async def pcm(marker, end=False):
+                return await client.post(URL + "/pcm", headers=HEADERS, json={
+                    "session_id": "test", "confirmed": True, **frame(marker, end=end),
+                })
+
+            assert (await open_session(client)).status_code == 200
+            binding.KeywordSpotter.result = "HEY_AURA"
+            assert (await pcm(.25)).json()["wake_detected"] is True
+            assert (await pcm(.5, end=True)).status_code == 200
+            original = binding.OnlineRecognizer.streams[-1]
+
+            def bad_create(_self):
+                raise RuntimeError("controlled empty stream allocation failed")
+
+            monkeypatch.setattr(binding.OnlineRecognizer, "create_stream", bad_create)
+            assert (await pcm(.25)).status_code == 409
+            assert not recognizer.acoustic_batch_ready("test")
+            assert recognizer._sessions["test"]["wake"] is False
+            assert recognizer._sessions["test"]["asr_stream"] is None
+            assert binding.OnlineRecognizer.extraction_states == [True]
+            binding.KeywordSpotter.result = "AURA"
+            ambient = await pcm(.375)
+            assert ambient.status_code == 200
+            assert not ambient.json()["wake_detected"] and ambient.json()["transcript"] == ""
+            assert [block[0] for block in original.samples] == [.5]
+            monkeypatch.setattr(binding.OnlineRecognizer, "create_stream", reference_create)
+            binding.KeywordSpotter.result = "HEY_AURA"
+            assert (await pcm(.25)).json()["wake_detected"] is True
+            fresh = binding.OnlineRecognizer.streams[-1]
+            assert fresh is not original and fresh.samples == []
+            assert (await pcm(.625, end=True)).json()["transcript"] == "Mavi bir ev göster."
+            assert [block[0] for block in fresh.samples] == [.625]
+            assert [block[0] for block in original.samples] == [.5]
+
+    asyncio.run(verify())
+
+
+def test_empty_final_refresh_never_reuses_a_finalized_turkish_stream_after_failure(tmp_path, monkeypatch):
+    import asyncio
+    import httpx
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+    from test_acoustic_pcm_batch import HEADERS, URL, frame, make_app, open_session
+    from test_live_voice_warmup import _serve
+
+    config, binding, _ = _configured_turkish(tmp_path, monkeypatch)
+    recognizer = SherpaOnnxRecognizer(config)
+    reference_create = binding.OnlineRecognizer.create_stream
+    reference_result = binding.OnlineRecognizer.get_result
+
+    async def verify():
+        async with _serve(make_app(monkeypatch, recognizer)) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=4,
+        ) as client:
+            async def pcm(marker, end=False):
+                return await client.post(URL + "/pcm", headers=HEADERS, json={
+                    "session_id": "test", "confirmed": True, **frame(marker, end=end),
+                })
+
+            assert (await open_session(client)).status_code == 200
+            binding.KeywordSpotter.result = "HEY_AURA"
+            wake_only = await pcm(.25, end=True)
+            assert wake_only.json()["wake_detected"] is True
+            validated, = binding.OnlineRecognizer.streams
+            assert not validated.finished and validated.samples == []
+
+            def empty_result(_self, stream):
+                assert stream.finished
+                return ""
+
+            monkeypatch.setattr(binding.OnlineRecognizer, "get_result", empty_result)
+            empty = await pcm(0., end=True)
+            assert empty.status_code == 200 and empty.json()["transcript"] == "" and empty.json()["listening"]
+            consumed, replacement = binding.OnlineRecognizer.streams
+            assert consumed is validated and consumed.finished
+            assert replacement is not consumed and not replacement.finished and replacement.samples == []
+
+            def bad_create(_self):
+                raise RuntimeError("controlled empty stream refresh failed")
+
+            monkeypatch.setattr(binding.OnlineRecognizer, "create_stream", bad_create)
+            assert (await pcm(0., end=True)).status_code == 409
+            assert replacement.finished and [block[0] for block in replacement.samples] == [0.]
+            assert not recognizer.acoustic_batch_ready("test")
+            binding.KeywordSpotter.result = "AURA"
+            ambient = await pcm(.375)
+            assert ambient.status_code == 200 and not ambient.json()["wake_detected"]
+            assert ambient.json()["transcript"] == ""
+            assert [block[0] for block in replacement.samples] == [0.]
+
+            monkeypatch.setattr(binding.OnlineRecognizer, "create_stream", reference_create)
+            monkeypatch.setattr(binding.OnlineRecognizer, "get_result", reference_result)
+            binding.KeywordSpotter.result = "HEY_AURA"
+            assert (await pcm(.25)).json()["wake_detected"] is True
+            fresh = binding.OnlineRecognizer.streams[-1]
+            assert fresh is not replacement and fresh is not validated and fresh.samples == []
+            assert (await pcm(.625, end=True)).json()["transcript"] == "Mavi bir ev göster."
+            assert [block[0] for block in fresh.samples] == [.625]
 
     asyncio.run(verify())

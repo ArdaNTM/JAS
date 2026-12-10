@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T02:18:31.141091+00:00",
-  "git_commit": "12c6f6288e2a60e018640aa723fc536c20ff31ec",
+  "generated_at": "2026-12-10T02:39:53.404756+00:00",
+  "git_commit": "613c02e5ba383f6c299761eb7f1468b014e51b45",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c56dc33d58c903f725a7f3391370295b46203fec2a599f35a13922e6d96ff48b",
-  "file_count": 1277,
+  "release_digest": "sha256:9b753882e0767892417b8c2a3b91b33279a5ddb19fe71fbbf8b7828dc1e8c74d",
+  "file_count": 1278,
   "files": [
     {
       "path": ".gitattributes",
@@ -2538,7 +2538,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "11bc16211bc6f81fd2cfe6a815dee18134a935767335d9595451eccfebc07289"
+      "sha256": "a3637281bfecb6c6b1e3eea1c3d4c6533c9ab4374576a4bcb93bce98f1353f47"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -4674,7 +4674,7 @@
     },
     {
       "path": "core/src/aura_core/voice/sherpa_onnx.py",
-      "sha256": "34abdefca17d8e197e5649e6f2ec5ec28009623da47e012f58fcced7d0665ab4"
+      "sha256": "37b88e118fb840b88cecc034fe34206606bff59c2022beeb925ac11b3e6aaf0c"
     },
     {
       "path": "core/tests/fixtures/piper_fixture_gateway.py",
@@ -4811,6 +4811,10 @@
     {
       "path": "core/tests/test_self_patch_review.py",
       "sha256": "3f912e3b8a0216fff4332d9f4be5237b29087c9003cca1c0ee614a435d3f72d3"
+    },
+    {
+      "path": "core/tests/test_sherpa_onnx_provider.py",
+      "sha256": "4ad6a5bb9e9ce831ea1add5e2603ea10dd1bf6963bd9373b0a28d1b7623a6227"
     },
     {
       "path": "core/tests/test_startup_responsiveness.py",
