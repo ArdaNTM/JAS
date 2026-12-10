@@ -77,6 +77,10 @@ sohbetten veya dosya seçiminden kendiliğinden yapılmaz.
 Her işin Gateway incelemesi ayrı kalır. Karakter değiştirince önceki
 karakterin ekrandaki yetkisi taşınmaz. Aynı tam seçim için önceki
 inceleme kimliğini elle bağlayabilirsin; bu, yeni bir izin vermez.
+Klavyeyle üretim seçimini hazırladığında odak kesin seçim özetine geçer.
+İnceleme isteği veya elle bağlama doğrulanınca odak onay durumu
+özetine geçer. Beklerken başka bir denetime geçtiysen odak orada kalır;
+özeti okumak veya Tab ile ilerlemek üretimi başlatmaz.
 Yerel üretici çalışmaya başladıysa ekrandan çıkmak onu durdurmayabilir.
 Üretim yanıtı kaybolduysa aynı ekrandaki **Bu üretimin sonucunu yeniden
 doğrula** düğmesi kesin incelemenin durumunu okur. Tek kullanımlık onay
