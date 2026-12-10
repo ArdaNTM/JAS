@@ -6,9 +6,11 @@ const runtime=process.env.AURA_TEST_CHROMIUM_MODULE?(await import(process.env.AU
 
 const focusedPrivacy = process.argv.includes("--focused-privacy-fallback");
 const crestPrivacy = process.argv.includes("--crest-privacy-lanes");
-const privacyLanes = focusedPrivacy || crestPrivacy || process.argv.includes("--privacy-lanes-only") || process.argv.includes("--baseline-privacy-lanes");
+const workshopPrivacy = process.argv.includes("--workshop-privacy-draft") || process.argv.includes("--baseline-workshop-privacy-draft");
+const stockWorkshop = process.argv.includes("--baseline-workshop-privacy-draft");
+const privacyLanes = workshopPrivacy || focusedPrivacy || crestPrivacy || process.argv.includes("--privacy-lanes-only") || process.argv.includes("--baseline-privacy-lanes");
 const baselinePrivacy = process.argv.includes("--baseline-privacy-lanes");
-const cases = focusedPrivacy ? [[390,300,true]] : privacyLanes ? [[2048,290,true],[1920,300,true],[1280,270,true],[390,300,true]]
+const cases = (focusedPrivacy || workshopPrivacy) ? [[390,300,true]] : privacyLanes ? [[2048,290,true],[1920,300,true],[1280,270,true],[390,300,true]]
   : [[1280,800,false],[390,760,true],[320,460,true],[568,320,false]].filter(([value])=>!process.argv[2]||value===Number(process.argv[2]));
 const restricted = new Set(["--disable-web-security","--disable-site-isolation-trials","--allow-running-insecure-content","--single-process"]);
 for (const [width,height,touch] of cases) {
@@ -89,6 +91,102 @@ for (const [width,height,touch] of cases) {
       await act(close);
       assert.deepEqual(await checks(),[1,0]);
       const cdp=await page.context().newCDPSession(page);
+      if (workshopPrivacy) {
+        const panel = page.getByRole("group",{name:"Amblem görünümü ayarları",exact:true});
+        const entry = page.getByRole("button",{name:"Amblem görünümünü değiştir",exact:true});
+        const apply = panel.getByRole("button",{name:"Görünümü uygula",exact:true});
+        const night = panel.getByRole("radio",{name:"Gece",exact:true});
+        const motion = panel.getByRole("button",{name:"Hareket",exact:true});
+        const shapes = panel.getByRole("button",{name:"Biçim",exact:true});
+        const horizon = panel.getByRole("radio",{name:"Ufuk",exact:true});
+        const surfaces = panel.getByRole("button",{name:"Yüzey",exact:true});
+        const say = page.locator(".crest-appearance-notice");
+        const startingAppearance = await page.locator(".astral-core").getAttribute("data-appearance");
+        const openChoices = async () => {
+          await crest.focus();
+          await page.keyboard.press("Enter");
+          await entry.waitFor();
+          await entry.press("Enter");
+          await panel.waitFor();
+        };
+        const frame = async () => page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const applyMediaScale = async scale => {
+          await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:scale});
+          await page.waitForFunction(value=>Math.abs(window.visualViewport.scale-value)<.01,scale);
+          await frame();
+        };
+        const checkSoleStop = async () => {
+          assert.equal(await stop.count(),1);
+          await stop.waitFor();
+          assert.equal(await stop.evaluate(el=>{
+            const b=el.getBoundingClientRect(),v=window.visualViewport;
+            const x=(b.right+b.left)/2,y=(b.top+b.bottom)/2;
+            return x>v.offsetLeft && x<v.offsetLeft+v.width && y>v.offsetTop
+              && y<v.offsetTop+v.height && el.contains(document.elementFromPoint(x,y));
+          }),true,"the only Stop remains a native hit target");
+          assert.deepEqual(await checks(),[1,0]);
+          assert.deepEqual(posts,[]);
+        };
+        await openChoices();
+        await night.check();
+        assert.equal(await night.isChecked(),true);
+        assert.equal(await apply.getAttribute("aria-disabled"),"false");
+        await shapes.press("Enter");
+        await horizon.check();
+        assert.equal(await horizon.isChecked(),true);
+        await motion.press("Enter");
+        const quiet = panel.getByRole("radio",{name:"Odak",exact:true});
+        await quiet.check();
+        assert.equal(await quiet.isChecked(),true);
+        await applyMediaScale(3.75);
+        await panel.waitFor({state:"hidden"});
+        assert.equal(await crest.getAttribute("aria-expanded"),"false");
+        assert.equal(await page.locator(".astral-core").getAttribute("data-appearance"),startingAppearance);
+        await checkSoleStop();
+        const notice=await say.textContent();
+        if (stockWorkshop) assert.doesNotMatch(notice,/taslağı duruyor/u);
+        else assert.match(notice,/taslağı duruyor/u);
+        await applyMediaScale(1);
+        assert.equal(await panel.isVisible(),false,"resize never opens the workshop automatically");
+        await crest.press("Enter");
+        await entry.waitFor();
+        assert.equal(await panel.isVisible(),false,"opening shortcuts is not consent to reopen the workshop");
+        await entry.press("Enter");
+        await panel.waitFor();
+        const restoredMotion = await motion.getAttribute("aria-pressed");
+        if (!stockWorkshop) {
+          assert.equal(restoredMotion,"true","resumed workshop returns to the last section");
+          assert.equal(await quiet.isChecked(),true,"motion preference also remains a draft");
+        }
+        else assert.equal(restoredMotion,"false","stock falls back to default section after forced closure");
+        await shapes.press("Enter");
+        assert.equal(await horizon.isChecked(),!stockWorkshop,"shape selection changes only in the resumed draft");
+        await surfaces.press("Enter");
+        if (stockWorkshop) {
+          assert.equal(await night.isChecked(),false,"stock drops unapplied draft when Stop needs the lane");
+          assert.equal(await apply.getAttribute("aria-disabled"),"true");
+        } else {
+          assert.equal(await night.isChecked(),true,"explicit reopening restores the unapplied selection");
+          assert.equal(await apply.getAttribute("aria-disabled"),"false");
+          await page.keyboard.press("Escape");
+          await panel.waitFor({state:"hidden"});
+          await entry.press("Enter");
+          await panel.waitFor();
+          assert.equal(await night.isChecked(),false,"deliberate Escape still discards the unapplied draft");
+          assert.equal(await apply.getAttribute("aria-disabled"),"true");
+        }
+        assert.equal(await page.locator(".astral-core").getAttribute("data-appearance"),startingAppearance);
+        await stop.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(()=>window.mock.releases===1);
+        await mic.waitFor({state:"detached"});
+        assert.deepEqual(await checks(),[1,1]);
+        assert.deepEqual(external,[]);
+        assert.deepEqual(errors,[]);
+        assert.ok(posts.length<=1 && posts.every(path=>path==="/api/speech/transcribe"));
+        console.log(stockWorkshop ? "STOCK 390: native zoom hides workshop for the sole Stop and loses unapplied draft" : "PASS 390: native zoom leaves sole Stop reachable; explicit workshop reopen recovers unapplied draft, Escape discards it");
+        continue;
+      }
       const opener=crestPrivacy?crest:utility;
       if (focusedPrivacy) {
         await opener.focus();

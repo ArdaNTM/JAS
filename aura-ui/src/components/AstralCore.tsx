@@ -10,11 +10,11 @@ import { observeAstralCanvas } from "./astralCanvasSurface";
 import { createAstralCanvasRenderer } from "./astralCanvasRenderer";
 import { drawAstralDial } from "./astralDialCanvas.ts";
 import { createAstralLiveBands } from "./astralLiveBands.ts";
-import { positionAstralDisclosure, positionAstralInline, positionAstralPrivacySideLane, reserveAstralPrivacyClearance } from "./astralDisclosurePosition.ts";
+import { positionAstralDisclosure, positionAstralInline, positionAstralPrivacySideLane, reserveAstralPrivacyClearance, reserveAstralWritingLatch } from "./astralDisclosurePosition.ts";
 import AstralSignalGuide from "./AstralSignalGuide";
 import { astralGuideReadingInsets } from "./astralGuideReading";
 import { preserveAstralGalleryReading, releaseAstralGalleryEdge } from "./astralSurfaceReading";
-import AstralAppearancePanel from "./AstralAppearancePanel";
+import AstralAppearancePanel, { type AstralUnappliedAppearance } from "./AstralAppearancePanel";
 import AstralCalmControl from "./AstralCalmControl";
 import { restoreAstralDisclosureFocus } from "./astralDisclosureFocus";
 import { crestShapeLabel, DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
@@ -55,19 +55,95 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
   const shape = useSyncExternalStore(astralAppearanceSession.subscribe, astralAppearanceSession.shapeSnapshot, () => DEFAULT_CREST_SHAPE);
   const [appearanceNotice, setAppearanceNotice] = useState("");
   const [disclosureBlocked, setDisclosureBlocked] = useState(false);
+  const [suspendedDraft, setSuspendedDraft] = useState<AstralUnappliedAppearance | null>(null);
+  const latestDraft = useRef<AstralUnappliedAppearance | null>(null);
+  const recordDraft = useCallback((draft: AstralUnappliedAppearance | null) => { latestDraft.current = draft; }, []);
+  const discardWorkshop = useCallback(() => {
+    latestDraft.current = null;
+    setSuspendedDraft(null);
+  }, []);
   const returnTo = useRef<"guide" | "appearance" | null>(null);
   const guideButton = useRef<HTMLButtonElement>(null);
   const appearanceButton = useRef<HTMLButtonElement>(null);
   const focusBackButton = useCallback((button: HTMLButtonElement | null) => { button?.focus({ preventScroll: true }); }, []);
+  const outsidePointer = useRef(false);
   useEffect(() => {
     if (!linksOpen) return;
-    const dismissOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !coreRoot.current?.contains(event.target)) setSurface("closed");
+    if (surface !== "appearance") {
+      const dismissOutside = (event: PointerEvent) => {
+        if (event.target instanceof Node && !coreRoot.current?.contains(event.target)) setSurface("closed");
+      };
+      document.addEventListener("pointerdown", dismissOutside);
+      return () => document.removeEventListener("pointerdown", dismissOutside);
+    }
+    let intent: null | {
+      id: number; x: number; y: number; direct: boolean; released: boolean; wasKeyboard: boolean;
+    } = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const clear = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      intent = null;
+      outsidePointer.current = false;
     };
-    document.addEventListener("pointerdown", dismissOutside);
-    return () => document.removeEventListener("pointerdown", dismissOutside);
-  }, [linksOpen]);
+    const isOutside = (target: EventTarget | null) =>
+      target instanceof Node && !coreRoot.current?.contains(target);
+    const start = (event: PointerEvent) => {
+      if (!event.isTrusted) return;
+      if (intent && !intent.released && event.pointerId !== intent.id) {
+        intent.direct = false;
+        return;
+      }
+      clear();
+      const active = document.activeElement;
+      outsidePointer.current = true;
+      intent = {
+        id: event.pointerId, x: event.clientX, y: event.clientY,
+        direct: event.isPrimary && event.button === 0 && isOutside(event.target), released: false,
+        wasKeyboard: Boolean(active?.matches(":focus-visible") && coreRoot.current?.contains(active)),
+      };
+    };
+    const move = (event: PointerEvent) => {
+      if (event.isTrusted && intent?.id === event.pointerId
+        && Math.hypot(event.clientX - intent.x, event.clientY - intent.y) > 8) intent.direct = false;
+    };
+    const end = (event: PointerEvent) => {
+      if (!event.isTrusted || intent?.id !== event.pointerId) return;
+      move(event);
+      intent.released = true;
+      if (event.type === "pointercancel" || !isOutside(event.target)) intent.direct = false;
+      timer = setTimeout(clear, 500);
+    };
+    const click = (event: MouseEvent) => {
+      if (!event.isTrusted || !intent?.released || !intent.direct || event.button !== 0
+        || !isOutside(event.target)) return;
+      if (event instanceof PointerEvent && event.pointerId !== intent.id) return;
+      const restore = intent.wasKeyboard && document.activeElement === document.body;
+      clear();
+      discardWorkshop();
+      setSurface("closed");
+      if (restore) restoreAstralDisclosureFocus(toggle.current);
+    };
+    document.addEventListener("pointerdown", start, {capture:true, passive:true});
+    document.addEventListener("pointermove", move, {capture:true, passive:true});
+    document.addEventListener("pointerup", end, {capture:true, passive:true});
+    document.addEventListener("pointercancel", end, {capture:true, passive:true});
+    document.addEventListener("click", click, true);
+    document.addEventListener("keydown", clear, true);
+    window.addEventListener("blur", clear);
+    return () => {
+      clear();
+      document.removeEventListener("pointerdown", start, true);
+      document.removeEventListener("pointermove", move, true);
+      document.removeEventListener("pointerup", end, true);
+      document.removeEventListener("pointercancel", end, true);
+      document.removeEventListener("click", click, true);
+      document.removeEventListener("keydown", clear, true);
+      window.removeEventListener("blur", clear);
+    };
+  }, [discardWorkshop, linksOpen, surface]);
   function returnToLinks(from: "guide" | "appearance") {
+    if (from === "appearance") discardWorkshop();
     returnTo.current = from;
     setSurface("links");
   }
@@ -117,6 +193,8 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
     if (surface === "closed" || !panel || !trigger || !container) return;
     const viewport = window.visualViewport;
     const header = container.closest(".astral-dashboard")?.querySelector(".astral-top");
+    const writingLatch = surface === "appearance"
+      ? container.closest(".astral-dashboard")?.querySelector(".astral-composer-toggle") : null;
     const workspaceHead = surface === "appearance" ? panel.querySelector(".crest-appearance-heading") : null;
     const workspaceFoot = surface === "appearance" ? panel.querySelector(".crest-profile-actions") : null;
     const guideHead = surface === "guide" ? panel.querySelector(".crest-guide-heading") : null;
@@ -141,14 +219,20 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
       const privacy = header?.querySelector('.astral-capture-anchor[data-floating="true"] .astral-capture-stop')?.getBoundingClientRect();
       const visualTop = viewport?.offsetTop ?? 0;
       const visualHeight = viewport?.height ?? window.innerHeight;
-      const available = reserveAstralPrivacyClearance({left, right:left + panelWidth}, visualTop, visualHeight, privacy);
-      const crampedByPrivacy = privacy && available.top > visualTop && available.height < MIN_PRIVACY_ACTION_LANE;
+      const span = {left, right:left + panelWidth};
+      const privateLane = reserveAstralPrivacyClearance(span, visualTop, visualHeight, privacy);
+      const writing = writingLatch?.getBoundingClientRect();
+      const available = reserveAstralWritingLatch(span, privateLane, writing);
+      const crampedByPrivacy = privacy && privateLane.top > visualTop && available.height < MIN_PRIVACY_ACTION_LANE;
       const lane = crampedByPrivacy
         ? positionAstralPrivacySideLane(anchor, panelWidth, {
             left: viewportLeft, right: viewportLeft + viewportWidth, top: visualTop, bottom: visualTop + visualHeight,
           }, privacy)
         : null;
       if (crampedByPrivacy && !lane) {
+        // Only involuntary layout closure retains preference choices. Keep
+        // the panel unmounted so no preview or input competes with Stop.
+        if (surface === "appearance") setSuspendedDraft(latestDraft.current);
         if (panel.contains(document.activeElement)) restoreAstralDisclosureFocus(trigger);
         returnTo.current = null;
         setDisclosureBlocked(true);
@@ -157,10 +241,12 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
       }
       let bounds;
       if (lane) {
+        const clear = reserveAstralWritingLatch({left:lane.left,right:lane.left + lane.width},
+          {top:lane.top,height:lane.height}, writing);
         panel.dataset.crestDisclosureLane = "side";
         panel.style.setProperty("--crest-panel-inline-max", lane.width + "px");
         panel.style.setProperty("--crest-panel-left", lane.left - frame.left + "px");
-        bounds = { top:lane.top - frame.top, maxHeight:lane.height };
+        bounds = { top:clear.top - frame.top, maxHeight:clear.height };
       } else {
         delete panel.dataset.crestDisclosureLane;
         panel.style.setProperty("--crest-panel-left", left - frame.left + "px");
@@ -221,7 +307,7 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
     // changing the viewport. Keep the existing disclosure clear of that
     // changing anchor as well as of the real touch/keyboard trigger.
     const shortcuts = surface === "links" ? Array.from(panel.children) : [];
-    const measured = [label.current, trigger, workspaceHead, workspaceFoot, workspaceHead?.parentElement, guideHead, guideReader, ...shortcuts].filter(
+    const measured = [label.current, trigger, writingLatch, workspaceHead, workspaceFoot, workspaceHead?.parentElement, guideHead, guideReader, ...shortcuts].filter(
       (element): element is Element => !!element,
     );
     const metricsObserver = measured.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
@@ -500,17 +586,24 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
         else if (linksOpen) closeLinks();
       }}
       onBlur={event => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setSurface("closed");
+        if (!outsidePointer.current && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          if (surface === "appearance") discardWorkshop();
+          setSurface("closed");
+        }
       }}>
       <canvas ref={canvas} aria-hidden="true" />
       <AstralContrastDial shape={shape} mode={presence.mode} />
       <div className="astral-nucleus">
         {docked ? <SovereignEmblem shape={shape} /> : <button ref={toggle} type="button" className="crest-toggle"
-          aria-label="AURA kısayolları" aria-describedby={linksID + "-hint" + (disclosureBlocked ? " " + linksID + "-zoom" : "")} aria-expanded={linksOpen} aria-controls={linksID}
+          aria-label="AURA kısayolları" aria-describedby={linksID + "-hint" + (disclosureBlocked || (suspendedDraft && surface !== "appearance") ? " " + linksID + "-zoom" : "")} aria-expanded={linksOpen} aria-controls={linksID}
           onFocus={event => hint.focus(event.currentTarget)} onBlur={hint.blur}
           onPointerEnter={event => hint.hover(event.pointerType, event.clientX, event.clientY)}
           onPointerLeave={event => hint.unhover(event.pointerType, event.clientX, event.clientY)}
-          onClick={() => { setDisclosureBlocked(false); setSurface(current => current === "closed" ? "links" : "closed"); }}>
+          onClick={() => {
+            if (surface === "appearance") discardWorkshop();
+            setDisclosureBlocked(false);
+            setSurface(surface === "closed" ? "links" : "closed");
+          }}>
           <SovereignEmblem shape={shape} />
           <span className="crest-touch-caption" aria-hidden="true">
             Kısayollar
@@ -537,11 +630,15 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
           </span>
         </div>
         {!docked && <p id={linksID + "-zoom"} className="crest-appearance-notice" role="status">
-          {disclosureBlocked ? "Kısayolları açmak için görünümü küçültüp tekrar dene." : appearanceNotice}
+          {suspendedDraft && surface !== "appearance"
+            ? disclosureBlocked
+              ? "Amblem taslağı duruyor. Görünümü küçültüp atölyeyi yeniden aç."
+              : "Amblem taslağı duruyor. Kısayollardan atölyeyi yeniden açarak devam et."
+            : disclosureBlocked ? "Kısayolları açmak için görünümü küçültüp tekrar dene." : appearanceNotice}
         </p>}
         {!docked && <div className="crest-links" ref={disclosure} id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : surface === "appearance" ? "Amblem görünümü ayarları" : "AURA kısayolları"}>
           {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={() => returnToLinks("guide")} backRef={focusBackButton} />
-          : surface === "appearance" ? <AstralAppearancePanel selected={appearance} shape={shape} motion={motion} systemReduced={osReducesMotion} forcedColors={systemColors} sessionFixed={calm} liveMode={presence.mode} onApply={applyAppearance} onBack={() => returnToLinks("appearance")} backRef={focusBackButton} />
+          : surface === "appearance" ? <AstralAppearancePanel selected={appearance} shape={shape} motion={motion} systemReduced={osReducesMotion} forcedColors={systemColors} sessionFixed={calm} liveMode={presence.mode} onApply={applyAppearance} onBack={() => returnToLinks("appearance")} backRef={focusBackButton} resumedDraft={suspendedDraft} onDraft={recordDraft} />
           : linksOpen && <>
           <div className="crest-shortcut-first">
             <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(toggle.current); }}>Yazı alanına git</button>

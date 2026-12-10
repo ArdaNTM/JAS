@@ -1,4 +1,4 @@
-import { useId, useState, useSyncExternalStore, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useState, useSyncExternalStore, type Ref } from "react";
 import AstralMotionDemo from "./AstralMotionDemo";
 import { astralCalmSession } from "./astralCalmSession";
 import AstralCalmControl from "./AstralCalmControl";
@@ -15,7 +15,13 @@ import {
 } from "./astralAppearance";
 import "./astral-appearance.css";
 
-export default function AstralAppearancePanel({ selected, shape, motion, systemReduced, forcedColors, sessionFixed, liveMode, onApply, onBack, backRef }: {
+type WorkshopSection = "surface" | "motion" | "shape" | "review";
+export type AstralUnappliedAppearance = {
+  appearance: AstralAppearanceId; motion: AstralMotionId; shape: CrestShape; section: WorkshopSection;
+};
+const useClientLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
+
+export default function AstralAppearancePanel({ selected, shape, motion, systemReduced, forcedColors, sessionFixed, liveMode, onApply, onBack, backRef, resumedDraft, onDraft }: {
   selected: AstralAppearanceId;
   motion: AstralMotionId;
   shape: CrestShape;
@@ -26,16 +32,18 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
   onApply: (appearance: AstralAppearanceId, motion: AstralMotionId, shape: CrestShape) => void;
   onBack: () => void;
   backRef: Ref<HTMLButtonElement>;
+  resumedDraft: AstralUnappliedAppearance | null;
+  onDraft: (draft: AstralUnappliedAppearance | null) => void;
 }) {
   const identity = useId();
   const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot, () => "system" as const);
-  const [preview, setPreview] = useState(selected);
-  const [motionPreview, setMotionPreview] = useState(motion);
-  const [shapePreview, setShapePreview] = useState(shape);
+  const [preview, setPreview] = useState(resumedDraft?.appearance ?? selected);
+  const [motionPreview, setMotionPreview] = useState(resumedDraft?.motion ?? motion);
+  const [shapePreview, setShapePreview] = useState(resumedDraft?.shape ?? shape);
   // Comparison belongs to this open workshop, not to the current subsection
-  // or to applied appearance. Closing the workshop discards the sample.
+  // or to applied appearance. Suspending does not save motion samples or review marks.
   const [comparison, setComparison] = useState<CrestComparison>(INITIAL_CREST_COMPARISON);
-  const [section, setSection] = useState<"surface" | "motion" | "shape" | "review">("surface");
+  const [section, setSection] = useState<WorkshopSection>(resumedDraft?.section ?? "surface");
   const [followLive, setFollowLive] = useState(false);
   const [reviewLayout,setReviewLayout]=useState<AstralReviewLayout>("pair");
   const [inspection,setInspection]=useState<AppearanceSignalInspection>(new Map());
@@ -53,6 +61,9 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
   const fixed = calmSetting === "always";
   const displayed = astralDisplayedMotion(motion, { systemReduced, forcedColors, fixed });
   const changed = selected !== preview || motion !== motionPreview || shape !== shapePreview;
+  useClientLayoutEffect(() => {
+    onDraft(changed ? {appearance:preview, motion:motionPreview, shape:shapePreview, section} : null);
+  }, [changed, preview, motionPreview, shapePreview, section, onDraft]);
   const isDefault = preview === DEFAULT_ASTRAL_APPEARANCE && motionPreview === DEFAULT_ASTRAL_MOTION && shapePreview === DEFAULT_CREST_SHAPE;
   return <section className="crest-appearance" aria-labelledby={identity + "-heading"}>
     <header className="crest-appearance-heading">
