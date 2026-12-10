@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T01:42:16.111416+00:00",
-  "git_commit": "50b460a5720e27b009a40629cc15c9383e37d0bd",
+  "generated_at": "2026-12-10T02:10:41.214756+00:00",
+  "git_commit": "31502fa82e89b1fa6dfc3375fb2b730339290396",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:87a3180e0785cdf29040515f2765d9b52efe9a503076a67ecceef8b26fbd6c55",
-  "file_count": 1280,
+  "release_digest": "sha256:ea3193e004b5168d27ef3b12ce02f01d1d79979cd0f98fc712eb6ce4d3025e46",
+  "file_count": 1282,
   "files": [
     {
       "path": ".gitattributes",
@@ -2526,7 +2526,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "f6251372294da73264a3989dc002400940ba60a820cebc51a45f51372b075917"
+      "sha256": "a4ccda6ddfcca0db765f11de21a4698db48030f5f348702aabe0419db46a27f1"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2629,12 +2629,16 @@
       "sha256": "152f1b44f5534bf7d30d9ce664b26a598d146ced39e6716985bd090308a1c047"
     },
     {
+      "path": "core/scripts/story_actor_review/pose_memory.gd",
+      "sha256": "780b6539b69bd58f1636c17aa3281a20269693ab090b1cc0abd6e9d473668dca"
+    },
+    {
       "path": "core/scripts/story_actor_review/review.gd",
-      "sha256": "7f9a9aa68c53585c2ceb24f4b1860b9e0cab000776168a06fca945bbef90d723"
+      "sha256": "7bfef0cf50c127860007e4162c14556d23e00b854feb1c396dc821301e8ab8c7"
     },
     {
       "path": "core/scripts/story_actor_review_launch.py",
-      "sha256": "83a27dcdc4fe1bf9d939aa640e09135f926ada47f402237f8cbb718c1d1cc5fa"
+      "sha256": "94fc34b607608c82c32f012ca68592624b35744149ace9594913388d086b80a8"
     },
     {
       "path": "core/scripts/story_bench_blender.py",
@@ -4685,6 +4689,10 @@
       "sha256": "d2baff40a29623b20a250ef2d95fa7cfab9477592998c30054d48179bc32871e"
     },
     {
+      "path": "core/tests/probe_story_actor_pose_memory.gd",
+      "sha256": "b621e9153896be71c924261fd2095430079bb4e16408f7b90b3b5d04cbe50c53"
+    },
+    {
       "path": "core/tests/probe_story_actor_recipe_blender.py",
       "sha256": "9e56e01275296e24f7aae3ffdd5c2e16a44a17bcbf050e120e9dc6670903449a"
     },
@@ -4910,7 +4918,7 @@
     },
     {
       "path": "core/tests/verify_story_actor_review_controls_native.py",
-      "sha256": "e7959c9d7cb022de2cfbb7156d4d18168d5f65849620baf722b2fee7f42502ad"
+      "sha256": "fba21f4695237f1d93ae939e4af5c2479df351bbbe8fd7e3649825a19dd1de18"
     },
     {
       "path": "core/tests/verify_story_ear_finish_blender.py",
