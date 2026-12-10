@@ -47,7 +47,11 @@ async function verify(negotiated, mode="interrupt") {
   let handshakeCount = 0;
   let browserClosed = false;
   const testCommitted = mode === "committed";
-  const testBrief = mode === "brief";
+  const testAcknowledgment = mode === "acknowledgment";
+  const testBrief = mode === "brief" || testAcknowledgment;
+  const firstUtterance = testAcknowledgment ? "Olur." : "Hayır.";
+  const explanation = testAcknowledgment ? "Önce kısa bir örnekle başlayalım." : "O koşulda farklı çalışır.";
+  let releaseBoundary;
   const proxy = testCommitted || testBrief ? createServer((incoming, outgoing) => {
     if (incoming.url === "/api/assistant/respond/stream") {
       incoming.resume();
@@ -56,9 +60,15 @@ async function verify(negotiated, mode="interrupt") {
         "Content-Type": "application/x-ndjson", "Cache-Control": "no-store",
       });
       outgoing.on("close", () => { browserClosed = !outgoing.writableEnded; });
-      outgoing.write(JSON.stringify({ delta: testBrief ? "Hayır. " : "Evet." }) + "\n");
+      const emit = delta => outgoing.write(JSON.stringify({ delta }) + "\n");
+      if (testAcknowledgment) {
+        emit("Olur.");
+        releaseBoundary = () => emit(" ");
+      } else {
+        emit(testBrief ? firstUtterance + " " : "Evet.");
+      }
       held = () => {
-        if (testBrief) outgoing.write(JSON.stringify({ delta: "O koşulda farklı çalışır." }) + "\n");
+        if (testBrief) emit(explanation);
         outgoing.write(JSON.stringify({ done: true, model: "fixture", finish_reason: "stop", voice_terminal: 1 }) + "\n");
       };
       return; // Hold EOF until Chromium closes the body after commitment.
@@ -79,7 +89,7 @@ async function verify(negotiated, mode="interrupt") {
     }
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput || testRejectQueued,
-      realWavDecode:testSignal || testHandoff || testClock || testExactLead,
+      realWavDecode:testSignal || testHandoff || testClock || testExactLead || testAcknowledgment,
       observeGraph:testGraphOnset,
       offlineTimeline:testClock ? (actualClockHandoff ? "clocked" : "legacy") : testExactLead ? "legacy" : undefined});
     const page = await context.newPage();
@@ -559,17 +569,24 @@ async function verify(negotiated, mode="interrupt") {
     }
     const finishLastPlaying = () => page.evaluate(() => window.__voice.outputs.at(-1).onended());
     if (testBrief) {
-      await turn("Bu her koşulda çalışır mı?");
+      await turn(testAcknowledgment ? "Kısa bir örnek verir misin?" : "Bu her koşulda çalışır mı?");
       await wait(() => typeof held === "function", "real loopback stream is holding its explanation");
+      if (testAcknowledgment) {
+        await delay(120);
+        assert.equal(speeches.length, 0, "an amendable first token is not a confirmed utterance");
+        releaseBoundary();
+      }
       await wait(() => speeches.length === 1, "short answer must dispatch before explanation or terminal");
-      assert.deepEqual(speeches.map(s => s.text), ["Hayır."]);
+      assert.deepEqual(speeches.map(s => s.text), [firstUtterance]);
       assert.equal(browserClosed, false);
-      await ready(speeches[0], "YQ==");
+      const signal = amount => Buffer.from(makeCanonicalPcmWav(300, frame => frame % 2 ? amount : -amount)).toString("base64");
+      await ready(speeches[0], testAcknowledgment ? signal(500) : "YQ==");
       await page.waitForFunction(() => window.__voice.sources === 1);
+      if (testAcknowledgment) assert.equal(await page.evaluate(() => window.__voice.outputDecodes), 1);
       held();
       await wait(() => speeches.length === 2, "explanation dispatch after completion");
-      assert.deepEqual(speeches.map(s => s.text), ["Hayır.", "O koşulda farklı çalışır."]);
-      await ready(speeches[1], "Yg==");
+      assert.deepEqual(speeches.map(s => s.text), [firstUtterance, explanation]);
+      await ready(speeches[1], testAcknowledgment ? signal(750) : "Yg==");
       await finishLastPlaying();
       await page.waitForFunction(() => window.__voice.sources === 2);
       await finishLastPlaying();
@@ -577,7 +594,9 @@ async function verify(negotiated, mode="interrupt") {
       assert.equal(handshakeCount, 1);
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);
-      console.log("PASS brief native answer: first yes/no scheduled before explanation; explanation once and ordered.");
+      console.log(testAcknowledgment
+        ? "PASS brief Turkish acknowledgment: first acoustic output scheduled before explanation; explanation once and ordered."
+        : "PASS brief native answer: first yes/no scheduled before explanation; explanation once and ordered.");
       return;
     }
     if (testContext) {
@@ -855,6 +874,8 @@ if (process.argv.includes("--obsolete-cut-warning-only")) {
   await verify(true, "playback-wake");
 } else if (process.argv.includes("--warm-only")) {
   await verify(true, "warm");
+} else if (process.argv.includes("--acknowledgment-only")) {
+  await verify(true, "acknowledgment");
 } else if (process.argv.includes("--brief-only")) {
   await verify(true, "brief");
 } else if (process.argv.includes("--committed-only")) {
@@ -866,6 +887,7 @@ if (process.argv.includes("--obsolete-cut-warning-only")) {
   await verify(true, "limit");
   await verify(true, "committed");
   await verify(true, "brief");
+  await verify(true, "acknowledgment");
   await verify(true, "warm");
   await verify(true, "context");
   await verify(true, "playback-wake");

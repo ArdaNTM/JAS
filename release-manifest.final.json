@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T04:39:51.743649+00:00",
-  "git_commit": "ba0d93befd4eb2b36b69e19e91ed420da51f0516",
+  "generated_at": "2026-12-10T05:16:41.245770+00:00",
+  "git_commit": "fee4fe5b1bfaacdd99e69f27e20d84eb262c761d",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7204e66ef9271f9bd28550dfdc9e055710d27e49fcfbdbed7de5cff4035cb5fb",
-  "file_count": 1281,
+  "release_digest": "sha256:d7cd08c155c4b5372b2b5f23d445729dd3cc40cf8c3ae7773c6b3917221ef64d",
+  "file_count": 1282,
   "files": [
     {
       "path": ".gitattributes",
@@ -186,7 +186,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "7c2caa1357c266cdbc2add6fb860c39adc68388406e563627fcdd52561cc79e0"
+      "sha256": "5ee2b303de106ecd6e0f7b355860b4d37289a352cee955cf8b8038d146c521b1"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -2194,7 +2194,7 @@
     },
     {
       "path": "aura-ui/src/voice/replySpeechSelection.mjs",
-      "sha256": "bcab700bc4eb6e9e61b38bf264a03e37e7807a04b1bdbe9ff655eee6445d123d"
+      "sha256": "8870556ee0f396284ceeb0a4dc0413e9ce0dc0fd53f70a5ef81a2e0f8b0b9bba"
     },
     {
       "path": "aura-ui/src/voice/reviewedWordEdits.ts",
@@ -2298,7 +2298,7 @@
     },
     {
       "path": "aura-ui/tests/browser/acoustic-targeted-interrupt.mjs",
-      "sha256": "6d9df23366b55dd1c52566df9a23dd146c761c0e69144490130cc30f34aed467"
+      "sha256": "1f05766ef8e035d9cff1e6fec1c58ea5a7180b12ef24b5ebb35b8a542dc084f3"
     },
     {
       "path": "aura-ui/tests/browser/fixtures/live_voice_core.py",
@@ -2343,6 +2343,10 @@
     {
       "path": "aura-ui/tests/single-character-artifact-review.test.mjs",
       "sha256": "f1a7bbf5436214991a3dddf1176033a0172af968544bb7adba738d8bb4a822ec"
+    },
+    {
+      "path": "aura-ui/tests/speech-presentation.test.mjs",
+      "sha256": "92b2e263949d1237dd267057788f8aa90970df96901ce9394e8ec55fc60a4e46"
     },
     {
       "path": "aura-ui/tests/story-ledger-decor.test.mjs",
@@ -2550,7 +2554,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "6cd5443e254f470e1e0a05dfe9c8ffdf978829127f717a1c73fc1bdfafd82f99"
+      "sha256": "1b73d5f1ff9eda13fbcab46db989e90ba36a07a94453b18fad775d10b3da3f92"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",

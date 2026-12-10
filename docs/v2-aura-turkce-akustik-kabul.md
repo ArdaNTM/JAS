@@ -18,3 +18,9 @@ Komut, Antalia ile kendi sabit yapay örneklerini **bellekte** üretir. Yerel ak
 - **Çıkış:** 0 beş sabit vaka için tüm tekrarlar geçti; 1 bir kalite/yanlış uyandırma vakası kaldı; 2 gizlilik/kurulum/yerel oturum/iletişim engeli var. Altı sabit sentetik örnek, farklı Türkçe konuşmacılar veya gerçek odalar için yaygın doğruluk kanıtı değildir.
 
 Bunlar, kullanıcı sustuktan sonra hoparlörden duyulan ilk anlamlı yanıt, gerçek mikrofon, yankı, CPU/GPU gecikmesi veya 12 GB sunucu kabulü değildir. **Bu geliştirmede gerçek Antalia/Sherpa yürütülmedi.** Gerçek Core oturum/PCM rotası, yerel taklit sağlayıcılarla ve bellekte üretilen sinyallerle sınandı. Tam performans ölçümü bağımsız inceleme sonrası ayrı ortamda yapılmalı; [sesli sohbetin metin/sentez ölçümü](v2-aura-turkce-ses-zaman-olcumu.md) ayrı komuttur.
+
+## Kısa Türkçe karşılıklar: tarayıcı regresyonu
+
+Hazırlık denetiminden ayrı bir yazılım denemesi, “Olur.” ve benzeri kısa ama tamamlanmış bir ilk karşılığın sonraki açıklamayı beklemeden sese ayrıldığını doğrular. Yalnız açıkça kabul edilmiş akustik oturumun ilk parçası bu davranışı kullanır. Sözcük sınırı gelmeden, soru/üç nokta gibi belirsiz biçimlerde veya yazılı/önceki oturum yollarında yeni bir erken oynatma başlatılmaz. Model sınırında yalnız doğrulanmış tamamlanmış karşılık kalır, yarım açıklama okunmaz.
+
+Birleşik aday denetimi gerçek Chromium’da yerel akışı açık tutar, önce “Olur.” ile boşluğu ayrı ayrı gönderir, sonra ilk yapay WAV'ın çözüldüğünü ve sıraya girdiğini görür. Akışın devamını ancak bundan sonra açar; açıklama tam bir kez oynatılır. Bu yazılım kanıtı, Piper süresi, fiziksel hoparlör ya da 12 GB sunucuda uçtan uca gecikme ölçümü değildir.
