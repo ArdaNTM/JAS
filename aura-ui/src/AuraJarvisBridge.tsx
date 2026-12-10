@@ -137,7 +137,12 @@ export default function AuraJarvisBridge({
       if (!speechEnabled()) return;
       const firstSegment = !speechDispatched;
       speechDispatched = true;
-      const playbackOutcome = voiceContext?.reserve(segment);
+      const contextOutcome = voiceContext?.reserve(segment);
+      const playbackOutcome = contextOutcome && firstSegment && replyProbe?.acousticCapture
+        ? (outcome: Parameters<typeof contextOutcome>[0]) => {
+          if (outcome === "ended" && speechEnabled()) replyTiming?.observeFirstPlaybackEnd();
+          contextOutcome(outcome);
+        } : contextOutcome;
       if (sessionActive && speakThroughSession) {
         const mark = delivery.reserve();
         try {

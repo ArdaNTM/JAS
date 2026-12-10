@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { observeConversationReply } from "../src/voice/conversationReplyTiming.ts";
 import { acousticTimingReceipt } from "../src/voice/acousticTimingReceipt.ts";
 
 const acoustic = {
@@ -49,4 +50,58 @@ test("incomplete, limited, unmatched, non-finite and out-of-scope evidence canno
   });
   assert.equal(optional.son_sesli_blok_tahmini_aktarimi_iceriyor, false);
   assert.equal("son_paketin_tarayıcıya_aktarımı" in optional.asamalar, false);
+});
+
+function simulateFirstClip(exact = true) {
+  let now = 100;
+  let latest;
+  const tracker = observeConversationReply(100, () => now, timing => { latest = timing; }, {
+    quietTailMs: 500, endFrameReceivedAt: 15, finalPcmDispatchedAt: 20, finalPcmReceivedAt: 90,
+  });
+  const reach = (value, fn) => { now = value; fn(); };
+  reach(120, () => tracker.delta("Bu örnek hiçbir zaman tanılamada tutulmaz."));
+  reach(130, tracker.dispatch);
+  reach(200, () => tracker.browserScheduled({
+    eventAt: 195, ...(exact ? { exactAcoustic: true } : {}),
+    signalOffsetMs: 100, plannedLeadMs: 5, skippedLeadInMs: 50,
+  }));
+  return { tracker, reach, latest: () => latest };
+}
+
+test("only exact ACK plus a natural first end observes the first graph independently", () => {
+  for (const ackFirst of [true, false]) {
+    const { tracker, reach, latest } = simulateFirstClip();
+    const [first, second] = ackFirst
+      ? [tracker.confirmSpeech, tracker.observeFirstPlaybackEnd]
+      : [tracker.observeFirstPlaybackEnd, tracker.confirmSpeech];
+    assert.equal(latest().acoustic.observedFirstPlayback, undefined);
+    reach(210, first);
+    assert.equal(latest().acoustic.observedFirstPlayback, undefined);
+    reach(220, second);
+    assert.deepEqual(latest().acoustic.observedFirstPlayback, {
+      requestToEventMs: 65, eventToScheduleMs: 5, signalOffsetMs: 100, plannedLeadMs: 5, skippedLeadInMs: 50,
+    });
+    assert.equal(latest().acoustic.estimatedTailToScheduleMs, 685);
+    assert.equal(acousticTimingReceipt(latest()), null);
+    assert.ok(!JSON.stringify(latest()).includes("Bu örnek"));
+    reach(230, tracker.completeText);
+    tracker.rejectPlayback();
+    tracker.cancel();
+    assert.equal(latest().acoustic.observedFirstPlayback.signalOffsetMs, 100);
+    assert.equal(acousticTimingReceipt(latest()), null);
+    tracker.qualifyPlayback();
+    assert.equal(acousticTimingReceipt(latest()), null);
+  }
+});
+
+test("cancelled, rejected, and not negotiated first clips cannot leave independent measurements", () => {
+  for (const mode of ["cut", "failed", "legacy"]) {
+    const { tracker, reach, latest } = simulateFirstClip(mode !== "legacy");
+    if (mode === "cut") tracker.cancel();
+    if (mode === "failed") tracker.rejectPlayback();
+    reach(210, tracker.confirmSpeech);
+    reach(230, tracker.observeFirstPlaybackEnd);
+    assert.equal(latest()?.acoustic.observedFirstPlayback, undefined);
+    assert.equal(acousticTimingReceipt(latest()), null);
+  }
 });

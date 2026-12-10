@@ -78,6 +78,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
     void voice.startAcousticConversation();
   }
 
+  const firstPlayback = replyTiming?.acoustic?.observedFirstPlayback ?? replyTiming?.acoustic?.qualifiedFirstPlayback;
   return (
     <section className="mx-auto mt-6 w-full max-w-5xl rounded border border-cyan-950/80 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -198,22 +199,22 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
               {replyTiming.acoustic.transcriptToBrowserScheduleMs !== null && <>
                 <dt>Tanınan metinden ilk sesin tarayıcıya verilmesine</dt><dd>{Math.round(replyTiming.acoustic.transcriptToBrowserScheduleMs)} ms</dd>
               </>}
-              {replyTiming.acoustic.qualifiedFirstPlayback && <>
+              {firstPlayback && <>
                 <dt>İlk ses isteğinden ilk ses paketinin tarayıcıya gelişine</dt>
-                <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.requestToEventMs)} ms</dd>
+                <dd>{Math.round(firstPlayback.requestToEventMs)} ms</dd>
                 <dt>İlk ses paketinden tarayıcının oynatmayı kabul etmesine</dt>
-                <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.eventToScheduleMs)} ms</dd>
-                {replyTiming.acoustic.qualifiedFirstPlayback.signalOffsetMs !== undefined && <>
+                <dd>{Math.round(firstPlayback.eventToScheduleMs)} ms</dd>
+                {firstPlayback.signalOffsetMs !== undefined && <>
                   <dt>İlk ses dosyasındaki belirgin sinyalin başlangıcı (yaklaşık)</dt>
-                  <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.signalOffsetMs)} ms</dd>
+                  <dd>{Math.round(firstPlayback.signalOffsetMs)} ms</dd>
                 </>}
-                {replyTiming.acoustic.qualifiedFirstPlayback.skippedLeadInMs !== undefined && <>
+                {firstPlayback.skippedLeadInMs !== undefined && <>
                   <dt>İlk dosyanın başında atlanan kesin dijital sessizlik</dt>
-                  <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.skippedLeadInMs)} ms</dd>
+                  <dd>{Math.round(firstPlayback.skippedLeadInMs)} ms</dd>
                 </>}
-                {replyTiming.acoustic.qualifiedFirstPlayback.plannedLeadMs !== undefined && <>
+                {firstPlayback.plannedLeadMs !== undefined && <>
                   <dt>İlk planlanan ses başlangıcına kalan süre (ses saati)</dt>
-                  <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.plannedLeadMs)} ms</dd>
+                  <dd>{Math.round(firstPlayback.plannedLeadMs)} ms</dd>
                 </>}
               </>}
               {replyTiming.acoustic.estimatedTailToScheduleMs !== null && <>
@@ -233,7 +234,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
               <dt>İlk seslendirme isteği ile yerel sunucu yanıtı arası</dt><dd>{Math.round(replyTiming.firstSpeechResponseMs - replyTiming.firstSpeechDispatchMs)} ms</dd>
             </>}
           </dl>
-          {replyTiming.acoustic?.qualifiedFirstPlayback && <p>İlk ses paketi ayrımı, yerel sunucu ses isteğini doğrulayıp yanıtın parçaları tarayıcıda doğal olarak sona erdiğinde gösterilir.</p>}
+          {firstPlayback && <p>Bu ayrım ilk ses parçası için tarayıcının oynatma zamanını ve varsa dosyadaki belirgin sinyali gösterir. Yanıtın tamamlandığını veya sesin duyulduğunu göstermez.</p>}
           <AcousticTimingReceiptButton timing={replyTiming} />
           <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez. Son sesli blok, 100 ms’lik ses paketlerinden belirlenir. Bu süre mikrofon ve hoparlör donanımını ölçmez.</p>
         </details>

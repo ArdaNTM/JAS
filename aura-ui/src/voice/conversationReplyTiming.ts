@@ -8,6 +8,7 @@ export type AcousticReplyCapture = {
 
 export type FirstReplyScheduleEvidence = Readonly<{
   eventAt: number;
+  exactAcoustic?: true;
   signalOffsetMs?: number | null;
   plannedLeadMs?: number;
   skippedLeadInMs?: number;
@@ -29,6 +30,7 @@ export type AcousticReplyTiming = {
   workletDeliveryMs?: number;
   transcriptToBrowserScheduleMs: number | null;
   estimatedTailToScheduleMs: number | null;
+  observedFirstPlayback?: FirstReplyPlaybackTiming;
   qualifiedFirstPlayback?: FirstReplyPlaybackTiming;
 };
 
@@ -98,13 +100,21 @@ export function observeConversationReply(
   let timing: ConversationReplyTiming | null = null;
   let cancelled = false;
   let firstClip: FirstReplyPlaybackTiming | undefined;
+  let exactFirstScheduled = false;
+  let firstPlaybackEnded = false;
   let playbackQualified = false;
   let playbackRejected = false;
-  const publishQualifiedFirstClip = () => {
-    if (cancelled || !playbackQualified || !firstClip || !timing?.acoustic
-      || timing.firstSpeechResponseMs === null || timing.acoustic.qualifiedFirstPlayback) return;
-    timing = { ...timing, acoustic: { ...timing.acoustic, qualifiedFirstPlayback: firstClip } };
-    firstClip = undefined;
+  const publishPlaybackEvidence = () => {
+    if (cancelled || playbackRejected || !firstClip || !timing?.acoustic
+      || timing.firstSpeechResponseMs === null) return;
+    const observed = !timing.acoustic.observedFirstPlayback && exactFirstScheduled && firstPlaybackEnded;
+    const qualified = !timing.acoustic.qualifiedFirstPlayback && playbackQualified;
+    if (!observed && !qualified) return;
+    timing = { ...timing, acoustic: {
+      ...timing.acoustic,
+      ...(observed ? { observedFirstPlayback: firstClip } : {}),
+      ...(qualified ? { qualifiedFirstPlayback: firstClip } : {}),
+    } };
     publish(timing);
   };
   const elapsed = () => {
@@ -149,12 +159,17 @@ export function observeConversationReply(
     },
     confirmSpeech() {
       milestone("firstSpeechResponseMs", timing?.firstSpeechDispatchMs ?? null);
-      publishQualifiedFirstClip();
+      publishPlaybackEvidence();
+    },
+    observeFirstPlaybackEnd() {
+      if (cancelled || playbackRejected) return;
+      firstPlaybackEnded = true;
+      publishPlaybackEvidence();
     },
     qualifyPlayback() {
       if (playbackRejected) return;
       playbackQualified = true;
-      publishQualifiedFirstClip();
+      publishPlaybackEvidence();
     },
     rejectPlayback() {
       firstClip = undefined;
@@ -170,6 +185,7 @@ export function observeConversationReply(
       if (!playbackRejected && evidence && Number.isFinite(evidence.eventAt) && evidence.eventAt >= dispatchedAt
         && evidence.eventAt <= at) {
         const { signalOffsetMs, plannedLeadMs, skippedLeadInMs } = evidence;
+        exactFirstScheduled = evidence.exactAcoustic === true;
         firstClip = {
           requestToEventMs: evidence.eventAt - dispatchedAt,
           eventToScheduleMs: at - evidence.eventAt,
@@ -187,14 +203,18 @@ export function observeConversationReply(
         estimatedTailToScheduleMs: validCapture.quietTailMs + (workletDeliveryMs ?? 0) + at - validCapture.endFrameReceivedAt,
       } };
       publish(timing);
-      publishQualifiedFirstClip();
+      publishPlaybackEvidence();
     },
     cancel() {
       if (cancelled) return;
       cancelled = true;
-      timing = null;
       firstClip = undefined;
-      publish(null);
+      // Preserve only a first clip that this exact active reply already
+      // acknowledged and finished. A cut cannot create a full-reply receipt.
+      timing = timing?.acoustic?.observedFirstPlayback ? {
+        ...timing, acoustic: { ...timing.acoustic, qualifiedFirstPlayback: undefined },
+      } : null;
+      publish(timing);
     },
   };
 }

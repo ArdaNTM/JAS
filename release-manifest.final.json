@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T01:08:19.300767+00:00",
-  "git_commit": "50b79c8f5d6118dca960b9ed0e3ddbab3c2afcfc",
+  "generated_at": "2026-12-10T01:38:40.978274+00:00",
+  "git_commit": "3f3a97994acb14aba6a7c0dc3651ca5ab012d17b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:15d0b442228402e45bbac157d7f75e3dd40159e21e15bbbe99b730f2ab857263",
+  "release_digest": "sha256:27f7c606147dbc3402537acb3ba142f93c89423b7ddbdeea35f77a0cf1a374d3",
   "file_count": 1274,
   "files": [
     {
@@ -238,7 +238,7 @@
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
-      "sha256": "23d03391226656b19577fd4ab0ac0792099be18d3360f81fed2923804da40f79"
+      "sha256": "21132390b47b4a87d27dc25cf2bfc90954a799de439766340cc3bb2f77cd1773"
     },
     {
       "path": "aura-ui/src/automation/diskWarning.ts",
@@ -1466,7 +1466,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "629f1e38fcbbfd7843233250080908dee3d6ae3c79c53b2675ce83176ba66b0c"
+      "sha256": "4788d8d0f1570cfbc6d7111ddf915ca07348fa62c12b3089b22a6afccfa6e572"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -2086,7 +2086,7 @@
     },
     {
       "path": "aura-ui/src/voice/conversationReplyTiming.ts",
-      "sha256": "0956eb5c3ad68b263f979a740a26de4416bf4e481646fd2f5e13a6df5ead34f2"
+      "sha256": "fa9859f06c61083f12f3e2378cf79081e9028feb9b9da682694591a1a22e1044"
     },
     {
       "path": "aura-ui/src/voice/duckingPreview.ts",
@@ -2230,7 +2230,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "a79106a24449ee105e0e28fb59753108644f8df8ee7c9a3d8da0bfb7bdf334ad"
+      "sha256": "7eca1f1b5416d161aa70b2bb1bb07405f835b63dc53a8d32660f8ba90279c5c8"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -2290,7 +2290,7 @@
     },
     {
       "path": "aura-ui/tests/browser/verified-voice-core.mjs",
-      "sha256": "fa38b47a8d7fcb759c1266eb84f412b5fe0dbc42e3f3d2fae53c832160f050a3"
+      "sha256": "150e539283955f9e3520c92446bf369ff5f782f8db7e6805ce35e60aef713d6d"
     },
     {
       "path": "aura-ui/tests/character-detail-viewport.test.mjs",
