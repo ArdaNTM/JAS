@@ -348,6 +348,29 @@ async function main() {
         fact:"Yetkili yerel ses, sıradaki HUD işlemi ve isteğe bağlı tanılama bitmeden çalma kuyruğuna girdi.",
       }],{AURA_BROWSER_TEST_PIPER_PRIORITY:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(width)});
     }
+    for(const [width,id,args,pass] of [
+      [390,"uzun-sohbet-dar",[],"five complete units before held terminal"],
+      [1280,"uzun-sohbet-genis",[],"five complete units before held terminal"],
+      [390,"uzun-sohbet-eski-anlasma",["--without-targeted-interrupt"],"three units before held terminal"],
+      [390,"uzun-sohbet-tam-kes",["--cut-after-fourth"],"exact cut after the fourth clip"],
+      [1280,"uzun-sohbet-kesin-onay",["--hold-first-ack"],"first natural end waited for exact ACK"],
+    ]){
+      await runFixture(id,[{id,path:ownTest+"verified-voice-rolling-window.mjs",args,
+        expects:new RegExp("PASS "+width+":.*"+pass),
+        fact:"Tamamlanan yerel cümlelerin sırası, kesin onay, araya girme ve eski ses anlaşması ayrı sınanır.",
+      }],{AURA_BROWSER_TEST_VOICE_ROLLING_WINDOW:"1",AURA_BROWSER_TEST_STABLE_CATALOG:"1"},
+        {AURA_TEST_VIEWPORT_WIDTH:String(width)});
+    }
+    for(const [width,legacy] of [[390,false],[1280,false],[1280,true]]){
+      const id="gonderilmemis-ilk-ses-"+width+(legacy?"-eski-anlasma":"");
+      await runFixture(id,[{
+        id,path:ownTest+"verified-voice-rolling-window.mjs",
+        args:["--reject-first-prepost",...(legacy?["--without-targeted-interrupt"]:[])],
+        expects:new RegExp("PASS "+width+": first pre-POST refusal stopped the held model; the next utterance played"),
+        fact:"İlk yerel ses isteği gönderilmeden reddedilince bekleyen yanıt kapanır; aynı oturum sonraki hitabı oynatır.",
+      }],{AURA_BROWSER_TEST_VOICE_ROLLING_WINDOW:"1",AURA_BROWSER_TEST_STABLE_CATALOG:"1"},
+        {AURA_TEST_VIEWPORT_WIDTH:String(width)});
+    }
     await runFixture("sesli-tur-yerel-sifirlama",[
       {id:"yerel-ses-blok-sifirlama",path:ownScripts+"verify-native-turn-worklet-reset.mjs",
        expects:/PASS native Worklet reset:/,

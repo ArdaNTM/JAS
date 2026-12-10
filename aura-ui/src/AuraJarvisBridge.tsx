@@ -150,21 +150,26 @@ export default function AuraJarvisBridge({
     let confirmedFirstClipFailure = false;
     let continuationDispatched = false;
     const speechEnabled = () => enableSpeech && !cancelled && !muted && !invalidatedSpeech && latest.current.enableSpeech;
-    async function speakSegment(segment: string): Promise<void> {
+    async function speakSegment(segment: string, onConfirmedEnd?: () => void): Promise<void> {
       if (!speechEnabled()) return;
       const firstSegment = !speechDispatched;
       speechDispatched = true;
       const contextOutcome = voiceContext?.reserve(segment);
-      const playbackOutcome = contextOutcome && firstSegment && replyProbe?.acousticCapture
-        ? (outcome: Parameters<typeof contextOutcome>[0]) => {
-          if (outcome === "ended" && speechEnabled()) replyTiming?.observeFirstPlaybackEnd();
-          contextOutcome(outcome);
-        } : contextOutcome;
+      const playbackOutcome: ReplyPlaybackCallback | undefined = contextOutcome || onConfirmedEnd
+        ? outcome => {
+          if (outcome === "ended" && speechEnabled() && firstSegment && replyProbe?.acousticCapture) {
+            replyTiming?.observeFirstPlaybackEnd();
+          }
+          contextOutcome?.(outcome);
+          if (outcome === "ended") onConfirmedEnd?.();
+        } : undefined;
       if (sessionActive && speakThroughSession) {
+        let transportStarted = false;
         if (!firstSegment) continuationDispatched = true;
         const mark = delivery.reserve();
         try {
           const accepted = await speakThroughSession(segment, () => {
+            transportStarted = true;
             if (speechEnabled()) {
               replyTiming?.dispatch();
               if (firstSegment) turnTrace?.mark("tts-request");
@@ -197,7 +202,16 @@ export default function AuraJarvisBridge({
             if (speechEnabled()) turnTrace.mark(stage);
           } : undefined);
           if (!speechEnabled()) { mark("interrupted"); playbackOutcome?.("cut"); return; }
-          if (!accepted) throw new Error("Ses oturumu bu yanıtı oynatamadı.");
+          if (!accepted) {
+            // Local admission can fail before creating a ticket or sending
+            // the request; no dispatched clip can report its retirement.
+            if (firstSegment && privateAcousticReply && modelStreamOpen && !transportStarted) {
+              confirmedFirstClipFailure = true;
+              invalidatedSpeech = true;
+              abort.abort();
+            }
+            throw new Error("Ses oturumu bu yanıtı oynatamadı.");
+          }
         } catch (error) {
           mark("unavailable");
           playbackOutcome?.("unavailable");
@@ -221,29 +235,38 @@ export default function AuraJarvisBridge({
       publishStatus("processing");
       let inferred = false;
       let observedDeliveryError: string | null = null;
+      let reply = "";
       let consumed = 0;
       let earlySpeech: Promise<boolean> | null = null;
       let earlySegments = 0;
-      // Do not backlog the entire response: allow at most three complete
-      // speculative sentences only for a measured live voice turn.
+      let pendingEarlyPlayback = 0;
+      // Exact natural playback end AND ACK free a slot; scheduling alone
+      // never does. Missing targeted interruption keeps the old cap.
+      const rollsWhilePlaying = privateAcousticReply && replyProbe?.acousticCapture?.targetedInterrupt === true;
       const earlyLimit = liveSessionReply ? 3 : 1;
-      function reserveEarlySpeech(reply: string) {
-        while (earlySegments < earlyLimit && speechEnabled()) {
+      function reserveEarlySpeech() {
+        while ((rollsWhilePlaying ? pendingEarlyPlayback : earlySegments) < earlyLimit && speechEnabled()) {
           const initial = firstStreamSpeech(reply.slice(consumed), liveSessionReply && earlySegments === 0,
             liveSessionReply && earlySegments === 0 && Boolean(replyProbe?.acousticCapture));
           if (!initial) break;
           consumed += initial.consumed;
           earlySegments++;
-          // There must never be overlapping Piper calls. Re-check the cut/
-          // mute gate after each await, before a queued sentence can dispatch.
-          const speakNext = () => speakSegment(initial.text).then(() => true, () => false);
+          if (rollsWhilePlaying) pendingEarlyPlayback++;
+          let naturallyReleased = false;
+          const release = rollsWhilePlaying ? () => {
+            if (naturallyReleased) return;
+            naturallyReleased = true;
+            pendingEarlyPlayback--;
+            if (modelStreamOpen && speechEnabled()) reserveEarlySpeech();
+          } : undefined;
+          // The same synthesis chain and cut gate guard replenishment.
+          const speakNext = () => speakSegment(initial.text, release).then(() => true, () => false);
           earlySpeech = earlySpeech
             ? earlySpeech.then(previousOk => previousOk && speechEnabled() ? speakNext() : previousOk)
             : speakNext();
         }
       }
       try {
-        let reply = "";
         let reachedLimit = false;
         if (localAcousticReplay) {
           const scoped = acceptsScopedAcousticReplay(localAcousticReplay, {
@@ -278,7 +301,7 @@ export default function AuraJarvisBridge({
                 onPrivateModelActivity?.(replyIdentity);
               }
             } else onDelta?.(delta, replyIdentity);
-            reserveEarlySpeech(reply);
+            reserveEarlySpeech();
           }, abort.signal, history, true, nativeVoice, Boolean(replyProbe?.acousticCapture),
           turnTrace ? phase => { turnTrace.observeCore(phase); } : undefined)
             .finally(() => { modelStreamOpen = false; });

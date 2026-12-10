@@ -38,6 +38,9 @@ from aura_core.tts.offline_voice import OfflineVoiceConfig
 MODEL = "yalniz-sentetik:latest"
 DIGEST = "f1" * 32
 _FIRST = "Önce bekleyen örnek."
+_ROLLING_TURN = "Uzun konuşma sırasını sına."
+_ROLLING_PARTS = ("İlk cümle tamamlandı.", "İkinci cümle hazırdır.", "Üçüncü cümle burada.",
+                  "Dördüncü cümle bekliyor.", "Beşinci cümle oynatılır.")
 _NEXT = "Şimdi diğer örnek."
 _DRIFT = "Geçersiz modelle yanıt verme."
 _RETRY = "Düzelince yeniden yanıtla."
@@ -125,6 +128,10 @@ class Observation:
         self.native_endpoint_enabled = os.getenv("AURA_BROWSER_TEST_NATIVE_ENDPOINT") == "1"
         self.active_restart = os.getenv("AURA_BROWSER_TEST_ACTIVE_RESTART") == "1"
         self.native_turn_recovery = os.getenv("AURA_BROWSER_TEST_NATIVE_TURN_RECOVERY") == "1"
+        self.rolling_enabled = os.getenv("AURA_BROWSER_TEST_VOICE_ROLLING_WINDOW") == "1"
+        self.rolling_prefix_sent = asyncio.Event()
+        self.release_rolling_terminal = asyncio.Event()
+        self.rolling_provider_closed = asyncio.Event()
         self.hold_active_close = False
         self.active_close_entered = asyncio.Event()
         self.active_close_release = asyncio.Event()
@@ -292,7 +299,8 @@ def daemon(evidence: Observation) -> FastAPI:
             return StreamingResponse(typed_frames(), media_type="application/x-ndjson")
         assert request_body["model"] == MODEL and request_body["think"] is False
         exact_endpoint_request = evidence.native_endpoint_enabled and turn["content"] in (_ENDPOINT_WHOLE, _ENDPOINT_PREFIX)
-        assert turn["role"] == "user" and (exact_endpoint_request or turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, *_STANDALONE_TURNS, _ATOMIC, _LIMIT_BRIEF, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, _STALLED_INTERIM_TURN, _REPLAY_SOURCE, _REPLAY_FOLLOW, _REPLAY_ALIAS, *_CUT_TURNS))
+        rolling_request = evidence.rolling_enabled and turn["content"] == _ROLLING_TURN
+        assert turn["role"] == "user" and (exact_endpoint_request or rolling_request or turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, *_STANDALONE_TURNS, _ATOMIC, _LIMIT_BRIEF, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, _STALLED_INTERIM_TURN, _REPLAY_SOURCE, _REPLAY_FOLLOW, _REPLAY_ALIAS, *_CUT_TURNS))
         if turn["content"] == _RECOVERY_TURN:
             excluded = (_SILENT_TURN, _SILENT_TEXT, *_CUT_TURNS, _REMOTE_CUT_TEXT,
                         _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL,
@@ -310,6 +318,15 @@ def daemon(evidence: Observation) -> FastAPI:
             if exact_endpoint_request:
                 spoken = _ENDPOINT_WHOLE_REPLY if turn["content"] == _ENDPOINT_WHOLE else _ENDPOINT_SPLIT_REPLY
                 yield (json.dumps({"message":{"content":spoken}, "done":True,"done_reason":"stop"}) + "\n").encode()
+            elif rolling_request:
+                prefix = " ".join(_ROLLING_PARTS) + " Altıncı cümle yarım"
+                yield (json.dumps({"message":{"content":prefix}}) + "\n").encode()
+                evidence.rolling_prefix_sent.set()
+                try:
+                    await asyncio.wait_for(evidence.release_rolling_terminal.wait(), 12)
+                    yield b'{"done":true,"done_reason":"length"}\n'
+                finally:
+                    evidence.rolling_provider_closed.set()
             elif turn["content"] == _FIRST:
                 try:
                     yield b'{"message":{"content":"Yarim kalan"}}\n'
@@ -469,6 +486,8 @@ class SyntheticRecognition:
             return {"wake_detected": True, "listening": True, "transcript": ""}
         assert session_id in self.armed
         self.armed.discard(session_id)
+        if self.evidence.rolling_enabled and .990 < first < .992:
+            return {"wake_detected": False, "listening": False, "transcript": _ROLLING_TURN}
         return {"wake_detected": False, "listening": False,
                 "transcript": _FIRST if first < .2 else _NEXT if first < .4
                 else _DRIFT if first < .6 else _RETRY if first < .8 else _PARAGRAPH if first < .91
@@ -733,7 +752,16 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
             state["session_id"] = snapshot.session_id
         if os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1":
             state["confirmed_headroom"] = app.state.assistant_stream_gate._acoustic_session
+        if evidence.rolling_enabled:
+            state["rolling_provider_closed"] = evidence.rolling_provider_closed.is_set()
         return {**evidence.snapshot(), **state}
+
+    if evidence.rolling_enabled:
+        @app.post("/api/browser-test/release-rolling-terminal")
+        async def release_terminal(principal=Depends(authenticated_principal)):
+            assert principal == "local_owner" and evidence.rolling_prefix_sent.is_set()
+            evidence.release_rolling_terminal.set()
+            return {"released": True}
 
     if evidence.active_restart:
         @app.post("/api/browser-test/owned-active-close/{action}")

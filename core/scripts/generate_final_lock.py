@@ -220,6 +220,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "core" / "tests" / "probe_story_actor_recipe_godot.gd",
         ROOT / "core" / "tests" / "probe_story_actor_recipe_blender.py",
         ROOT / "aura-ui" / "tests" / "browser" / "verified-voice-core.mjs",
+        ROOT / "aura-ui" / "tests" / "browser" / "verified-voice-rolling-window.mjs",
         ROOT / "aura-ui" / "tests" / "acoustic-formatted-list.test.mjs",
         ROOT / "aura-ui" / "tests" / "single-character-artifact-review.test.mjs",
         ROOT / "aura-ui" / "tests" / "character-detail-viewport.test.mjs",

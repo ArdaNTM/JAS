@@ -1002,6 +1002,7 @@ export function useFullDuplexAura(
                 const tail = frame.quietTailMs;
                 const capture = tail === 500 || tail === 700
                   ? { quietTailMs: tail, endFrameReceivedAt: frame.receivedAt, finalPcmDispatchedAt: dispatchedAt, finalPcmReceivedAt: performance.now(),
+                      ...(scopedCutSession.current === id ? { targetedInterrupt: true } : {}),
                       ...(frame.workletDeliveryMs === undefined ? {} : { workletDeliveryMs: frame.workletDeliveryMs }),
                     } as AcousticReplyCapture
                   : undefined;
