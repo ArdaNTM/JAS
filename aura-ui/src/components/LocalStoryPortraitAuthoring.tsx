@@ -1,6 +1,6 @@
 import {useContext,useEffect,useRef,useState} from "react";
 import {DrawerImageVisibility} from "./drawerImageVisibility";
-import {readCostumeStory,STORY_LIMIT,type CostumeStory} from "../spatial/storyCostumeDraft";
+import {readPortraitStory,STORY_CAST_BATCH,STORY_LIMIT,type CostumeStory} from "../spatial/storyCostumeDraft";
 import {
   BROW_NAMES,FACE_NAMES,HAIR_NAMES,LOCK_COUNTS,PART_NAMES,PORTRAIT_LIMIT,PORTRAIT_OPTIONS_LIMIT,TEXTURE_NAMES,VOLUMES,
   decodePortraitPlan,decodePortraitOptionsDraft,fillMissingPortraits,eligibleDetailedIrisActors,eligibleFaceCraftActors,eligiblePortraitActors,irisTooLight,makePortraitReceipt,migratePortraits,seedPortrait,type PortraitPlan,type PortraitRow,type PortraitOptionSelection,
@@ -92,7 +92,7 @@ function PortraitStudio(){
     const ticket=invalidate();
     setBusy(true);setStory(null);setState(fresh());setActor("");source.current=null;
     try{
-      const data=await fileBytes(file,STORY_LIMIT),preview=readCostumeStory(data);
+      const data=await fileBytes(file,STORY_LIMIT),preview=readPortraitStory(data);
       if(ticket!==request.current)return;
       source.current=data;setStory(preview);setActor(preview.cast[0].id);
       setStatus(preview.cast.length+" öykü karakteri bulundu.");
@@ -154,7 +154,10 @@ function PortraitStudio(){
     {!story?<p role="status">{busy?"Yerel öykü inceleniyor…":status||"Henüz öykü seçilmedi."}</p>:<>
       <h4>{story.title}</h4>
       <p>{current.portreler.length}/{story.cast.length} portre · {current.surum===1?"Sürüm 1, temel portre":"Sürüm 2, ayrıntılı saç"}</p>
-      {missing.length>0&&<section aria-label="Eksik portre taslakları" className="aura-portrait-batch">
+      {story.cast.length>STORY_CAST_BATCH&&<p>
+        Öyküdeki bütün karakterler seçilebilir. Bu geniş kadroyu topluca doldurmak yerine bir karakter seçip portresini hazırla.
+      </p>}
+      {missing.length>0&&story.cast.length<=STORY_CAST_BATCH&&<section aria-label="Eksik portre taslakları" className="aura-portrait-batch">
         <p>Bu yerel pakette {missing.length} portre taslağı eksik. Daha büyük kadroları ayrı inceleme paketleriyle tamamlayabilirsin.</p>
         <button type="button" className="astral-pill" disabled={busy} aria-expanded={fillReview}
           onClick={()=>setFillReview(!fillReview)}>Eksik portreleri gözden geçir</button>
@@ -179,8 +182,11 @@ function PortraitStudio(){
       </select></label>
       {person&&<section aria-label="Seçilen karakterin portresi">
         <h5>{person.name}</h5><p>{person.role} · {person.location}</p>
-        {!selected?<button className="astral-pill" type="button" disabled={busy} onClick={()=>
-          commit({...current,portreler:[...current.portreler,seedPortrait(person,current.surum)]})}>Bu karaktere portre ekle</button>:
+        {!selected?<>{current.portreler.length>=STORY_CAST_BATCH&&<p role="note">
+          Bu taslak paketi dolu. İndirip sakladıktan sonra taslaktan bir portre çıkar; öyküdeki kadro değişmez.
+        </p>}
+        <button className="astral-pill" type="button" disabled={busy||current.portreler.length>=STORY_CAST_BATCH} onClick={()=>
+          commit({...current,portreler:[...current.portreler,seedPortrait(person,current.surum)]})}>Bu karaktere portre ekle</button></>:
           <>
             <figure className="aura-portrait-visual"><HairPreview profile={selected}/><figcaption>Saç ve renk şeması; üretilmiş 3B model değil.</figcaption></figure>
             <fieldset className="aura-portrait-fields" disabled={busy}><legend>Portre ve saç ayarları</legend>

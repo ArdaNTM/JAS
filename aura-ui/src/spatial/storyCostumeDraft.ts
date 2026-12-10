@@ -58,10 +58,11 @@ const defaultCuts:Readonly<Record<string,Costume["kiyafet"]>>={
 const defaultColors:Readonly<Record<Costume["kiyafet"], readonly [string,string]>>={
   "saha-ceketi":["#395D4C","#C09E57"],"atolye-onlugu":["#97564A","#CD995F"],"gozlem-pelerini":["#415282","#8BAABD"],
 };
-export function readCostumeStory(bytes:ArrayBuffer):CostumeStory {
+function readLocalStory(bytes:ArrayBuffer,packageBound:boolean):CostumeStory {
   const data=decode(bytes,STORY_LIMIT);
-  if(!text(data.title,100)||!Array.isArray(data.locations)||!data.locations.length||data.locations.length>3||
-      !Array.isArray(data.characters)||!data.characters.length||data.characters.length>STORY_CAST_BATCH) throw schema();
+  if(!text(data.title,100)||!Array.isArray(data.locations)||!data.locations.length||
+      !Array.isArray(data.characters)||!data.characters.length||
+      (packageBound&&(data.locations.length>3||data.characters.length>STORY_CAST_BATCH))) throw schema();
   const sites=new Map<string,{name:string; cut: Costume["kiyafet"]}>();
   for(const row of data.locations.map(obj)) {
     if(!id(row.id)||typeof row.kind!=="string"||!Object.hasOwn(defaultCuts,row.kind)||!text(row.label,100)||sites.has(row.id)) throw schema();
@@ -79,6 +80,15 @@ export function readCostumeStory(bytes:ArrayBuffer):CostumeStory {
   });
   return {title:data.title,cast};
 }
+export function readCostumeStory(bytes:ArrayBuffer):CostumeStory {
+  return readLocalStory(bytes,true);
+}
+
+/** A portrait job views the byte-bounded story, but sends one selected design. */
+export function readPortraitStory(bytes:ArrayBuffer):CostumeStory {
+  return readLocalStory(bytes,false);
+}
+
 export function contrast(a:string,b:string) {
   return [1,3,5].reduce((sum,i)=>sum+Math.abs(Number.parseInt(a.slice(i,i+2),16)-Number.parseInt(b.slice(i,i+2),16)),0);
 }

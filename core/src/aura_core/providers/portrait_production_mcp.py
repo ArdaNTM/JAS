@@ -244,8 +244,10 @@ def _preview_source(selected: PortraitSelection) -> bytes:
         if type(story) is not dict or set(story) != {"title", "premise", "characters", "locations"}:
             raise ValueError
         characters, locations = story["characters"], story["locations"]
-        if (type(characters) is not list or not 1 <= len(characters) <= 25
-                or type(locations) is not list or not 1 <= len(locations) <= 3):
+        # The approved source is already byte-bounded by PortraitSelection.
+        # Package limits belong to the projected job, not to the full story:
+        # only one uniquely selected actor and room may enter the worker.
+        if type(characters) is not list or type(locations) is not list:
             raise ValueError
         actor, = (row for row in characters if row["id"] == selected.actor)
         location, = (row for row in locations if row["id"] == actor["location"])

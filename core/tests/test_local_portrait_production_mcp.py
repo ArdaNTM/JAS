@@ -60,6 +60,23 @@ def _source(*, job="jale-portre", actor="jale", story=None, portrait=None):
     return PortraitSelection(story, portrait, _sha(story), _sha(portrait), actor, job)
 
 
+def _expanded_story(*, extra_actors=32, extra_rooms=8):
+    raw = json.loads(STORY.read_bytes())
+    # Keep the chosen actor in the final row and their room in the final
+    # location, so a hidden truncation to the former limits also fails.
+    actor = next(row for row in raw["characters"] if row["id"] == "jale")
+    room = next(row for row in raw["locations"] if row["id"] == actor["location"])
+    raw["locations"] = [
+        dict(room, id=f"durak-{i}", label=f"Durak {i}") for i in range(extra_rooms)
+    ] + [room]
+    raw["characters"] = [
+        dict(actor, id=f"oyuncu-{i}", name=f"Yolcu {i}", goal=f"Durak kaydını incele: {i}.",
+             location=f"durak-{i % extra_rooms}")
+        for i in range(extra_actors)
+    ] + [actor]
+    return raw
+
+
 def _policy(kind, *, policy_id="portrait-test", principal="local-session", scope=SCOPE):
     return PermissionPolicy(
         policy_id=policy_id, policy_version="1.0.0", principal_id=principal,
@@ -263,6 +280,60 @@ def _fake_result(stage, selection, preview):
     }))
 
 
+def test_long_cast_mcp_keeps_one_actor_and_pins_even_unselected_source_bytes(tmp_path, monkeypatch):
+    out, worker, provider, approvals = _setup(tmp_path, AuthorizationDecision.REQUIRE_APPROVAL)
+    raw = _expanded_story()
+    selected = _source(story=_json(raw))
+    raw["characters"][0]["name"] = "Düzenlenen Yolcu"
+    other = _source(story=_json(raw))
+    staged = []
+
+    async def renderer(scratch, stage, plan, preview):
+        staged.append(json.loads(preview))
+        _fake_result(stage, plan, preview)
+
+    monkeypatch.setattr(provider, "_execute", renderer)
+
+    async def run():
+        token = await _approve(worker, approvals, selected)
+        assert not staged and not list(out.iterdir())
+        assert (await worker.run(other, approval_id=token)).state == "reddedildi"
+        assert approvals.get(token).status is ApprovalStatus.APPROVED
+        assert not staged and not list(out.iterdir())
+        actual = await worker.run(selected, approval_id=token)
+        assert actual.state == "hazir", actual
+        assert actual.receipt["story_sha256"] == selected.story_sha256
+        assert actual.receipt["preview_sha256"] != selected.story_sha256
+        assert approvals.get(token).status is ApprovalStatus.CONSUMED
+        assert (await worker.run(selected, approval_id=token)).state == "reddedildi"
+
+    asyncio.run(run())
+    assert len(staged) == 1
+    assert staged[0]["characters"] == raw["characters"][-1:]
+    assert staged[0]["locations"] == raw["locations"][-1:]
+    assert [entry.name for entry in out.iterdir()] == [selected.job]
+
+
+@pytest.mark.parametrize("duplicate_key", ["characters", "locations"])
+def test_long_cast_rejects_ambiguous_selected_actor_or_room_before_approval(tmp_path, duplicate_key):
+    out, worker, _, _ = _setup(tmp_path, AuthorizationDecision.REQUIRE_APPROVAL)
+    raw = _expanded_story()
+    raw[duplicate_key].insert(0, raw[duplicate_key][-1])
+    with pytest.raises(PortraitRejected, match="öyküde doğrulanamadı"):
+        asyncio.run(worker.run(_source(story=_json(raw))))
+    assert not list(out.iterdir())
+
+
+def test_large_cast_is_still_governed_by_story_byte_budget():
+    valid = _json(_expanded_story())
+    at_limit = valid + b" " * (production.STORY_LIMIT - len(valid))
+    assert _source(story=at_limit).story == at_limit
+    with pytest.raises(PortraitRejected, match="boyutu aşıyor"):
+        _source(story=at_limit + b" ")
+
+
+
+
 @pytest.mark.parametrize("fault", ["unaudited", "symlink", "old-byte", "changed-plan",
                                   "missing", "disclosure", "hardlink"])
 def test_bad_production_never_becomes_visible(tmp_path, monkeypatch, fault):
@@ -355,12 +426,13 @@ def test_two_simultaneous_selective_requests_never_get_two_worker_slots(tmp_path
 
 
 @pytest.mark.skipif(not NATIVE, reason="Actual authorized local Blender binary not installed")
-def test_approved_mcp_call_produces_native_only_selected_portrait(tmp_path):
+@pytest.mark.parametrize("expanded", [False, True], ids=["ordinary", "long-cast"])
+def test_approved_mcp_call_produces_native_only_selected_portrait(tmp_path, expanded):
     out, worker, _, approvals = _setup(
         tmp_path, AuthorizationDecision.REQUIRE_APPROVAL, binary=Path(NATIVE).resolve())
 
     async def run():
-        selected = _source()
+        selected = _source(story=_json(_expanded_story()) if expanded else None)
         first = await worker.run(selected)
         assert first.state == "onay_bekliyor"
         assert not list(out.iterdir())
@@ -375,13 +447,15 @@ def test_approved_mcp_call_produces_native_only_selected_portrait(tmp_path):
         folder = out/selected.job
         receipt = json.loads((folder/"uretim-makbuzu.json").read_bytes())
         assert receipt == actual.receipt
-        assert receipt["story_sha256"] == _sha(STORY.read_bytes())
+        assert receipt["story_sha256"] == selected.story_sha256
         assert receipt["preview_sha256"] != receipt["story_sha256"]
         assert receipt["portrait_sha256"] == selected.portrait_sha256
         assert set(receipt["portrait_files"]) == {"karakter-jale.blend", "karakter-jale.glb"}
         manifest = json.loads((folder/"manifest.json").read_bytes())
         assert [row["id"] for row in manifest["characters"]] == ["jale"]
-        assert len(manifest["locations"]) == 1
+        original_actor = next(row for row in json.loads(selected.story)["characters"]
+                              if row["id"] == "jale")
+        assert [row["id"] for row in manifest["locations"]] == [original_actor["location"]]
         assert manifest["characters"][0]["local_face_craft"] == "ten-mimik-1"
         assert manifest["brief_sha256"] == receipt["preview_sha256"]
         assert all(_sha((folder/path).read_bytes()) == digest for path, digest in receipt["files"].items())
