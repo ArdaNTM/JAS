@@ -269,7 +269,6 @@ export function useFullDuplexAura(
     let signalScheduled: (() => void) | undefined;
     let rejectBeforeStart: ((outcome: ReplyBeforeStartOutcome) => void) | undefined;
     let advanced = false;
-    let acknowledged = false;
     let revoked = false;
     let cancelUnplayed: ((outcome: ReplyBeforeStartOutcome) => boolean) | undefined;
     const clipFailure = earlyAdvance ? new AbortController() : undefined;
@@ -287,11 +286,9 @@ export function useFullDuplexAura(
         // tie the current conversation to its potentially delayed ACK.
         if (!cancelUnplayed?.(outcome)) return;
         // An ACK confirms submission, not playable samples. Let the bridge
-        // decide whether a later clip was dispatched before this exact audio
-        // failed. An acknowledged cut keeps its existing narrower policy.
-        if ((!acknowledged || outcome === "unavailable") && acousticReplyScope && isCurrent()) {
-          onConfirmedClipRetirement?.(outcome);
-        }
+        // decide whether any later clip belongs to this same reply before an
+        // exact unplayed stop or failure may retire the still-open model.
+        if (acousticReplyScope && isCurrent()) onConfirmedClipRetirement?.(outcome);
       };
     }) : undefined;
     if (onScheduled || signalScheduled || (earlyAdvance && acousticReplyScope)) {
@@ -389,7 +386,6 @@ export function useFullDuplexAura(
         throw error;
       }
       if (!isCurrent() || revoked) return false;
-      acknowledged = true;
       delivery.current.acknowledge(requestId, () => {
         // A missing event has reached its existing delivery deadline.
         // Fence the late ticket before retiring any still-open first reply.
