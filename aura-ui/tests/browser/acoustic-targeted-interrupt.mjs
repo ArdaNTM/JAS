@@ -26,7 +26,8 @@ async function verify(negotiated, mode="interrupt") {
   const testQuietPrefix = mode === "lead-in-quiet";
   const testClock = mode.startsWith("clock-");
   const actualClockHandoff = testClock && mode !== "clock-legacy";
-  const testTrimmedBoundary = mode === "clock-trimmed-boundary" || mode === "clock-trim-cut";
+  const testGraphOnset = mode === "clock-graph-onset";
+  const testTrimmedBoundary = testGraphOnset || mode === "clock-trimmed-boundary" || mode === "clock-trim-cut";
   const testRejectQueued = mode === "ack-before-schedule";
   const testHandoff = mode === "ack-handoff" || testRejectQueued;
   const firstAckRelease = Promise.withResolvers();
@@ -78,6 +79,7 @@ async function verify(negotiated, mode="interrupt") {
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput || testRejectQueued,
       realWavDecode:testSignal || testHandoff || testClock || testExactLead,
+      observeGraph:testGraphOnset,
       offlineTimeline:testClock ? (actualClockHandoff ? "clocked" : "legacy") : testExactLead ? "legacy" : undefined});
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
@@ -299,6 +301,27 @@ async function verify(negotiated, mode="interrupt") {
         await page.waitForFunction(() => window.__voice.clockStarts.length === 2);
       } else {
         assert.equal(await starts(), 1, "legacy waits for renderer onended even with decoded next buffer");
+      }
+      if (testGraphOnset) {
+        assert.equal(await page.evaluate(() => window.__voice.graphModules), 1);
+        assert.equal(await page.evaluate(() => window.__voice.graphTaps), 1, "only the first correlated clip has a probe");
+        const rendered = await page.evaluate(() => window.__voice.renderTimeline());
+        await page.waitForFunction(() => window.__voice.graphMarkers === 1);
+        const timing = page.getByText("Son sesli sohbet yanıtının süreleri", {exact:true});
+        await timing.click();
+        const graph = page.getByText("Planlanan başlangıçtan tarayıcı ses grafiğindeki belirgin sinyale", {exact:true});
+        assert.equal(await graph.count(), 0, "native marker alone cannot expose an unfinished first clip");
+        await page.evaluate(() => window.__voice.outputs[0].onended());
+        await graph.waitFor();
+        const firstAt = await page.evaluate(() => window.__voice.clockStarts[0]);
+        const renderedFromPlanMs = rendered.firstPositive * 1000 / rendered.sampleRate - firstAt * 1000;
+        assert.equal(renderedFromPlanMs, 50);
+        assert.equal(await graph.evaluate(node => node.nextElementSibling.textContent), "50 ms");
+        assert.equal(await page.getByRole("button", {name:"Yerel ses ölçümünü indir", exact:true}).count(), 0);
+        assert.deepEqual(errors, []);
+        assert.deepEqual(external, []);
+        console.log("PASS exact Turkish first reply: loaded native Worklet matched 50 ms OFFLINE graph onset, no full receipt or physical audio.");
+        return;
       }
       const firstAt = await page.evaluate(() => window.__voice.clockStarts[0]);
       const firstEnd = firstAt + (testTrimmedBoundary ? .2 : .3);
@@ -759,7 +782,9 @@ async function verify(negotiated, mode="interrupt") {
   }
 }
 
-if (process.argv.includes("--clock-handoff-only")) {
+if (process.argv.includes("--graph-onset-only")) {
+  await verify(true, "clock-graph-onset");
+} else if (process.argv.includes("--clock-handoff-only")) {
   for (const mode of ["clock-legacy", "clock-handoff", "clock-cut", "clock-late-cut"]) await verify(true, mode);
 } else if (process.argv.includes("--ack-handoff-only")) {
   await verify(true, "ack-handoff");

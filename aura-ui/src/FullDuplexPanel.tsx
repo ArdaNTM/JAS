@@ -212,6 +212,10 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
                   <dt>İlk dosyanın başında atlanan kesin dijital sessizlik</dt>
                   <dd>{Math.round(firstPlayback.skippedLeadInMs)} ms</dd>
                 </>}
+                {firstPlayback.graphSignalMs !== undefined && <>
+                  <dt>Planlanan başlangıçtan tarayıcı ses grafiğindeki belirgin sinyale</dt>
+                  <dd>{Math.round(firstPlayback.graphSignalMs)} ms</dd>
+                </>}
                 {firstPlayback.plannedLeadMs !== undefined && <>
                   <dt>İlk planlanan ses başlangıcına kalan süre (ses saati)</dt>
                   <dd>{Math.round(firstPlayback.plannedLeadMs)} ms</dd>

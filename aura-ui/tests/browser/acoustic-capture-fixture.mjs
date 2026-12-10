@@ -1,10 +1,12 @@
 /** Synthetic PCM and mute-only playback fixtures. Never request native devices. */
-export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false } = {}) {
-  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false }) => {
+export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false, observeGraph = false } = {}) {
+  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false, observeGraph = false }) => {
     window.__voice = {
       captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], tracks: [], sources: 0, stoppedSources: 0, outputs: [], ttsAborts: [],
     };
     const stats = window.__voice;
+    const NativeWorkletNode = window.AudioWorkletNode;
+    if (observeGraph) Object.assign(stats, { graphModules: 0, graphTaps: 0, graphMarkers: 0 });
     if (holdCapturePreparation) {
       Object.assign(stats, { moduleGates: [], permissionGates: [], loadedInputModules: 0, inputContexts: 0, inputCloses: 0, inputConnections: 0 });
     }
@@ -48,6 +50,12 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
           }
         }
         this.audioWorklet = { addModule: async url => {
+          if (url === "/aura-first-reply-graph.js") {
+            if (!observeGraph || !this.offline || !this.fixtureOutput) throw Error("Graph tap is absent in this fixture");
+            await this.offline.audioWorklet.addModule(url);
+            stats.graphModules++;
+            return;
+          }
           if (!holdCapturePreparation || this.fixtureOutput) return;
           const gate = Promise.withResolvers();
           stats.moduleGates.push(gate);
@@ -64,7 +72,13 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       createAnalyser() { return { connect() {}, disconnect() {}, frequencyBinCount: 512,
         getFloatTimeDomainData(out) { out.fill(0); }, getByteFrequencyData(out) { out.fill(0); } }; }
-      createGain() { return { connect() {}, disconnect() {}, gain: { value: 1 } }; }
+      createGain() {
+        const owner = this;
+        const nativeGraph = observeGraph && owner.offline ? owner.offline.createGain() : null;
+        return { nativeGraph, gain: nativeGraph?.gain ?? { value: 1 },
+          connect() { if (nativeGraph) nativeGraph.connect(owner.offline.destination); },
+          disconnect() { nativeGraph?.disconnect(); } };
+      }
       resume() {
         if (this.fixtureOutput) stats.outputResumes++;
         if (!holdOutputResume || !this.fixtureOutput) { this.state = "running"; return Promise.resolve(); }
@@ -92,7 +106,10 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       createBufferSource() {
         const owner = this;
         const native = owner.offline?.createBufferSource();
-        return { connect() {}, disconnect() {}, playbackRate: { value: 1 },
+        return {
+          connect(target) { if (target?.nativeGraph && native) native.connect(target.nativeGraph); },
+          disconnect(target) { if (target?.nativeGraph && native) native.disconnect(target.nativeGraph); },
+          playbackRate: { value: 1 },
           start(at, offset = 0) {
             stats.sources++; stats.outputs.push(this); stats.lastSyntheticSource = this.buffer.fixture;
             if (native) {
@@ -116,12 +133,20 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
     }
     class FixtureNode {
-      constructor() {
+      constructor(owner, name, options) {
+        if (observeGraph && name === "aura-first-reply-graph" && owner.offline) {
+          this.nativeGraph = new NativeWorkletNode(owner.offline, name, options);
+          const port = this.nativeGraph.port;
+          port.addEventListener("message", () => { stats.graphMarkers++; });
+          this.port = port;
+          stats.graphTaps++;
+          return;
+        }
         this.port = { close() { stats.closed++; } };
         stats.frames.push(frame => this.port.onmessage?.({ data: frame }));
       }
-      connect() {}
-      disconnect() {}
+      connect(target) { if (target?.nativeGraph && this.nativeGraph) this.nativeGraph.connect(target.nativeGraph); }
+      disconnect() { this.nativeGraph?.disconnect(); }
     }
     Object.defineProperty(window, "AudioContext", { value: FixtureContext });
     Object.defineProperty(window, "AudioWorkletNode", { value: FixtureNode });
@@ -161,5 +186,5 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       return nativeFetch(input, init);
     };
-  }, { simulateLateBatch, holdOutputResume, realEventStream, realWavDecode, offlineTimeline, holdCapturePreparation });
+  }, { simulateLateBatch, holdOutputResume, realEventStream, realWavDecode, offlineTimeline, holdCapturePreparation, observeGraph });
 }

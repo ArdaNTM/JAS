@@ -1,3 +1,4 @@
+import { FIRST_REPLY_GRAPH_MODULE, watchFirstReplyGraph } from "./firstReplyGraph.ts";
 import { prepareReplayBuffer } from "./replayAudioPreparation.ts";
 import { createSpectrumPublisher } from "./audioSpectrum.ts";
 
@@ -65,6 +66,7 @@ function joinReplyCancellation(session: AbortSignal, request: AbortSignal) {
 /** Cancellable, ordered Web Audio playback for generated local speech chunks. */
 export class OrderedAudioPlayback {
   private context: AudioContext | null = null;
+  private graphProbe: { context: AudioContext; ready: boolean } | null = null;
   private contextResume: { context: AudioContext; handoff: Promise<void> } | null = null;
   private tail: Promise<void> = Promise.resolve();
   private generation = 0;
@@ -123,10 +125,20 @@ export class OrderedAudioPlayback {
     return context;
   }
 
-  async prepare(): Promise<void> { await this.audioContext(); }
+  async prepare(acousticGraph = false): Promise<void> {
+    const context = await this.audioContext();
+    if (!acousticGraph || !context.audioWorklet || typeof context.getOutputTimestamp !== "function"
+      || this.graphProbe?.context === context) return;
+    const module = { context, ready: false };
+    this.graphProbe = module;
+    // Load only from the same existing local UI; never await it on the reply.
+    void context.audioWorklet.addModule(FIRST_REPLY_GRAPH_MODULE).then(() => {
+      if (this.graphProbe === module && this.context === context) module.ready = true;
+    }).catch(() => undefined);
+  }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { onNaturalEnd?: () => void; shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; inspectLocalPcm?: boolean; firstAcousticClip?: boolean; acousticReplyScope?: string; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
+    options?: { onNaturalEnd?: () => void; shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; inspectLocalPcm?: boolean; firstAcousticClip?: boolean; onGraphSignal?: (ms: number) => void; acousticReplyScope?: string; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
@@ -209,9 +221,11 @@ export class OrderedAudioPlayback {
         let endTimer: ReturnType<typeof setTimeout> | null = null;
         let done = false;
         let scheduled = Boolean(scheduledNext);
+        let stopGraphProbe: (() => void) | undefined;
         const finish = (stop: boolean) => {
           if (done) return;
           done = true;
+          stopGraphProbe?.();
           if (stop && this.clockedNext?.predecessor === playback) this.retireClockedNext(true);
           if (this.current === playback) {
             this.current = null;
@@ -273,6 +287,7 @@ export class OrderedAudioPlayback {
             if (context.state !== "running") { onContextState(); return; }
           }
           let acousticClock;
+          let graphStartAt: number | undefined;
           // On the one first negotiated reply clip, skip only an observed
           // digital-zero prefix. Keep all nonzero samples and ≥50 ms before
           // the first one; do not rewrite the WAV or shorten any later clip.
@@ -291,6 +306,7 @@ export class OrderedAudioPlayback {
             } else {
               if (offsetSeconds) source.start(startAt, offsetSeconds);
               else source.start(startAt);
+              graphStartAt = startAt;
               const registeredAt = context.currentTime;
               acousticClock = observeAcousticPlan(context.state, { target: startAt, registeredAt });
               if (registeredAt < startAt && clockScope) {
@@ -312,6 +328,14 @@ export class OrderedAudioPlayback {
             ...(acousticClock ? { acousticClock } : {}),
             ...(skippedLeadInMs ? { skippedLeadInMs } : {}),
           } : timing);
+          // Register the physical-independent diagnostic only after real
+          // source.start and after the schedule event. It cannot delay either.
+          const probe = this.graphProbe;
+          if (!done && graphStartAt !== undefined && inspectFirstPrefix
+            && options?.onGraphSignal && probe?.context === context && probe.ready) {
+            stopGraphProbe = watchFirstReplyGraph(context, source, graphStartAt, remainingDuration,
+              () => !done && eligible(), options.onGraphSignal);
+          }
           if (scheduledNext?.ended) { naturalEnd(); return; }
           this.prefetchWhilePlaying = prefetchAllowed;
           this.prepareNext();
@@ -341,6 +365,7 @@ export class OrderedAudioPlayback {
     const context = this.context;
     this.context = null;
     this.contextResume = null;
+    this.graphProbe = null;
     this.cancel();
     if (context && context.state !== "closed") await context.close();
   }

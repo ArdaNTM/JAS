@@ -741,3 +741,91 @@ test("closed prewarm has no late sound or authority over another context; reject
   await retry;
   await player.close();
 });
+
+test("first graph observation never delays scheduling, ignores malformed frames and retires on a cut", async t => {
+  const fake = fakeBrowser(t);
+  const oldWorklet = globalThis.AudioWorkletNode;
+  const nodes = [], gains = [], markers = [], loads = [], events = [];
+  const ready = Promise.withResolvers();
+  Object.assign(globalThis.AudioContext.prototype, {
+    currentTime: 0, sampleRate: 16_000, baseLatency: .003,
+    getOutputTimestamp() { return { contextTime: this.currentTime, performanceTime: 0 }; },
+    audioWorklet: { addModule: name => { loads.push(name); return ready.promise; } },
+    createGain() {
+      const gain = { gain: { value: 1 }, connect() {}, disconnect() { this.closed = true; } };
+      gains.push(gain);
+      return gain;
+    },
+  });
+  globalThis.AudioWorkletNode = class {
+    constructor(_context, name, options) {
+      assert.equal(name, "aura-first-reply-graph");
+      assert.equal(fake.sources.at(-1).started, true, "optional graph must attach only after source.start");
+      assert.equal(events.at(-1), "scheduled", "diagnostic never holds the browser schedule mark");
+      this.port = { closed: false, close() { this.closed = true; } };
+      this.range = options.processorOptions;
+      nodes.push(this);
+    }
+    connect() {}
+    disconnect() { this.closed = true; }
+  };
+  t.after(() => {
+    if (oldWorklet === undefined) delete globalThis.AudioWorkletNode;
+    else globalThis.AudioWorkletNode = oldWorklet;
+  });
+
+  // Canonical 200 ms owned PCM; not a record or a device input.
+  const wave = Buffer.alloc(44 + 6400);
+  wave.write("RIFF", 0); wave.writeUInt32LE(wave.length - 8, 4);
+  wave.write("WAVEfmt ", 8); wave.writeUInt32LE(16, 16); wave.writeUInt16LE(1, 20); wave.writeUInt16LE(1, 22);
+  wave.writeUInt32LE(16000, 24); wave.writeUInt32LE(32000, 28); wave.writeUInt16LE(2, 32); wave.writeUInt16LE(16, 34);
+  wave.write("data", 36); wave.writeUInt32LE(6400, 40);
+  for (let i = 44; i < wave.length; i += 2) wave.writeInt16LE(500, i);
+  fake.decode(() => Promise.resolve({ duration: .2, numberOfChannels: 1 }));
+  const player = new OrderedAudioPlayback();
+  await player.prepare(true);
+  assert.deepEqual(loads, ["/aura-first-reply-graph.js"]);
+  const enqueue = () => player.enqueue(new Blob([wave], { type: "audio/wav" }), () => events.push("scheduled"), 1, {
+    guardReplyPlayback: true, prefetchNextReply: true, inspectLocalPcm: true, firstAcousticClip: true,
+    acousticReplyScope: "only-current-reply", replySignal: new AbortController().signal,
+    onGraphSignal: ms => markers.push(ms),
+  });
+  const unready = enqueue();
+  await flush();
+  assert.equal(fake.sources[0].started, true);
+  assert.equal(nodes.length, 0, "delayed module must not delay playback or invent measurements");
+  fake.sources[0].onended();
+  await unready;
+  ready.resolve();
+  await flush();
+
+  const readyClip = enqueue();
+  await flush();
+  assert.equal(nodes.length, 1);
+  assert.equal(gains[0].gain.value, 0);
+  const once = nodes[0].port.onmessage;
+  once({ data: { frame: nodes[0].range.firstFrame + 800 } });
+  once({ data: { frame: nodes[0].range.firstFrame + 1500 } });
+  assert.deepEqual(markers, [50]);
+  assert.equal(nodes[0].port.closed, true);
+  assert.equal(gains[0].closed, true);
+  fake.sources[1].onended();
+  await readyClip;
+
+  const malformed = enqueue();
+  await flush();
+  nodes[1].port.onmessage({ data: { frame: nodes[1].range.endFrame } });
+  assert.equal(nodes[1].port.closed, true);
+  fake.sources[2].onended();
+  await malformed;
+
+  const active = enqueue();
+  await flush();
+  const late = nodes[2].port.onmessage;
+  player.cancel();
+  await active;
+  assert.equal(nodes[2].port.closed, true);
+  late({ data: { frame: nodes[2].range.firstFrame + 800 } });
+  assert.deepEqual(markers, [50]);
+  await player.close();
+});
