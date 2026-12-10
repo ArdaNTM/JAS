@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  completedAcousticSpeech, firstStreamSpeech, normalizeSpeechText,
+  completedAcousticSpeech, finishVoiceAtLimit as limits, firstStreamSpeech, normalizeSpeechText,
 } from "../src/voice/replySpeechSelection.mjs";
 
 const first = "Önce kâğıdı katla.";
@@ -44,4 +44,20 @@ test("plain list and ordered telephone or decimal sentences retain their prior g
   assert.equal(select("Ölçü 1.25"), null);
   assert.equal(select("Sıra 12. "), null);
   assert.deepEqual(completedAcousticSpeech("1. " + first), [first]);
+});
+
+test("acoustic yes or no may be emphatic without waiting for its separate explanation", () => {
+  for (const raw of ["Evet!", "Hayır!", "EVET!", "HAYIR!"]) {
+    assert.equal(firstStreamSpeech(raw, true, true), null, "must have a witnessed speech boundary");
+    assert.equal(firstStreamSpeech(raw + " ", true, false), null, "legacy first-sentence behavior is unchanged");
+    assert.equal(firstStreamSpeech(raw + " ", false, true), null, "acoustic permission alone is insufficient");
+    assert.deepEqual(firstStreamSpeech(raw + " ", true, true), { text: raw, consumed: raw.length + 1 });
+    assert.deepEqual(completedAcousticSpeech(raw + " " + tail), [raw, tail]);
+  }
+  for (const raw of ["Evet?", "Evet!!", "Evet!?", "Evet…", "- Evet!", "**Evet!**", "1. Evet!", "Evet!çekincem"]) {
+    assert.equal(firstStreamSpeech(raw + " ", true, true), null, raw);
+  }
+  const raw = "Hayır! Devamı yarım kalmış";
+  assert.deepEqual(limits(raw, 0, true), { completePrefix: "Hayır!", segments: ["Hayır!"] });
+  assert.deepEqual(limits(raw), { completePrefix: "", segments: [] });
 });

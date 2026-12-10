@@ -259,7 +259,7 @@ export default function AuraJarvisBridge({
         if (!reachedLimit) replyTiming?.completeText();
         else replyTiming?.limitText();
         inferred = true;
-        const limited = reachedLimit ? finishVoiceAtLimit(reply, consumed) : null;
+        const limited = reachedLimit ? finishVoiceAtLimit(reply, consumed, Boolean(liveSessionReply && replyProbe?.acousticCapture)) : null;
         if (limited && replyProbe) onVoiceLimit?.(replyProbe, limited.completePrefix);
         if (earlySpeech && !await earlySpeech && speechEnabled()) {
           throw new Error("İlk cümle seslendirilemedi.");

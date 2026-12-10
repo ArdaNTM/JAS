@@ -402,3 +402,22 @@ test("local acoustic reread uses only ordered native audio, and never opens infe
     cleanup();
   }
 });
+
+
+test("a verified limited acoustic turn keeps only an exact complete first yes or no",()=>{
+  for(const raw of ["Evet.","Hayır.","EVET.","HAYIR."]) {
+    assert.deepEqual(finishVoiceAtLimit(raw),{completePrefix:"",segments:[]},raw);
+    assert.deepEqual(finishVoiceAtLimit(raw,0,true),{completePrefix:raw,segments:[raw]},raw);
+    for(const delimiter of [" ","\t","\r\n"]){
+      assert.deepEqual(finishVoiceAtLimit(raw+delimiter+"İkinci yanıt yarım",0,true),
+        {completePrefix:raw,segments:[raw]},raw+delimiter);
+    }
+  }
+  for(const raw of ["Evet","Hayır","Evet.com","Hayır.!","**Evet.**","- Hayır.","1. Hayır.","Evet.İkinci",
+                    "Evet.\u00a0İkinci","Evet.\u200dİkinci","Evetlik.","Henüz Evet"]){
+    assert.deepEqual(finishVoiceAtLimit(raw,0,true),finishVoiceAtLimit(raw),raw);
+  }
+  const first="Bu yanıt tamamlandı. ";
+  assert.deepEqual(finishVoiceAtLimit(first+"Hayır.",first.length,true),
+    {completePrefix:first.trimEnd(),segments:[]});
+});

@@ -200,9 +200,12 @@ export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticPr
     if (candidate.length > 300 || /[\n\r`_*#<>[\]{}\\]|(?:https?:\/\/|www\.)/iu.test(candidate)) return null;
     const text = normalizeSpeechText(candidate);
     // A verified live turn can answer a yes/no question without holding
-    // "Evet." or "Hayır." for its explanation. Keep this explicit vocabulary
-    // out of general segmentation; dots inside abbreviations remain guarded.
-    const briefAnswer = allowBriefAnswer && /^(evet|hayır)\.$/u.test(text.toLocaleLowerCase("tr-TR"));
+    // "Evet." or "Hayır." for its explanation. Acoustic replies also accept
+    // the same two emphatic words when the raw utterance is already exact.
+    // Never generalize this to questions, ellipses, or rewritten Markdown.
+    const short = text.toLocaleLowerCase("tr-TR");
+    const briefAnswer = allowBriefAnswer && (/^(evet|hayır)\.$/u.test(short)
+      || (allowAcousticPrefix && text === candidate && /^(evet|hayır)!$/u.test(short)));
     if (!briefAnswer && (text.match(/\p{L}/gu)?.length ?? 0) < 6) continue;
     return { text, consumed: mark + match[0].length };
   }
@@ -222,7 +225,7 @@ export function completedAcousticSpeech(raw, max = 420) {
     return [structured.text, ...splitNormalizedSpeech(normalizeSpeechText(raw.slice(structured.consumed)), limit)];
   }
   const normalized = normalizeSpeechText(raw);
-  const first = firstStreamSpeech(normalized, true);
+  const first = firstStreamSpeech(normalized, true, true);
   if (!first || first.consumed >= normalized.length || first.text.length > limit
     || /["«»“”()]/u.test(first.text) || /[’']$/u.test(first.text)
     || normalized.slice(0, first.consumed).trim() !== first.text) {
@@ -244,14 +247,19 @@ export function completedAcousticSpeech(raw, max = 420) {
 /** Retain only the same conservative leading sentences used by early speech.
  * A validated model length limit is not permission to voice the trailing fragment.
  */
-export function finishVoiceAtLimit(raw, alreadyReserved = 0) {
+export function finishVoiceAtLimit(raw, alreadyReserved = 0, allowAcousticBrief = false) {
   let end = alreadyReserved;
   const segments = [];
   for (let count = 0; count < 12 && end < raw.length; count++) {
     // At EOF there is no further whitespace token, but a complete final
     // punctuation mark is still usable under the same prefix guard.
     const rest = raw.slice(end);
-    const next = firstStreamSpeech(rest + " ");
+    // A provider can commit one fully punctuated short answer in its limit
+    // record, with no trailing space. Preserve only the already negotiated
+    // first acoustic yes/no, not a markdown/version/word fragment.
+    const approvedBrief = allowAcousticBrief && end === 0
+      && /^(?:evet|hayır)[.!](?:[ \t\r\n]|$)/u.test(rest.toLocaleLowerCase("tr-TR"));
+    const next = firstStreamSpeech(rest + " ", approvedBrief, approvedBrief);
     if (!next) break;
     end = Math.min(end + next.consumed, raw.length);
     segments.push(next.text);

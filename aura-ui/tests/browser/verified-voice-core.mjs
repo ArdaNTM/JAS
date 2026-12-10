@@ -649,6 +649,54 @@ try {
   assert.notEqual(speechRequests.at(-1).session_id, speechRequests.at(-2).session_id);
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
   await stopFixtureSilence();
+  keepFixtureQuiet();
+  await pause(475);
+  await stopFixtureSilence();
+  const limitBriefBefore=await observation();
+  await addressed(1.234);
+  keepFixtureQuiet();
+  await wait(async ()=>(await observation()).speech.at(-1)==="Hayır.",
+    "the verified limit terminal dropped a complete unspaced one-word reply");
+  await page.waitForFunction(()=>window.__voice.sources===33);
+  const limitBriefDelivered=await observation();
+  assert.equal(limitBriefDelivered.requests,limitBriefBefore.requests+1);
+  assert.deepEqual(limitBriefDelivered.speech.slice(limitBriefBefore.speech.length),["Hayır."]);
+  await page.evaluate(()=>window.__voice.outputs.at(-1).onended());
+  await pause(475);
+  await stopFixtureSilence();
+  await addressed(1.22);
+  keepFixtureQuiet();
+  await wait(async ()=>(await observation()).speech.at(-1)==="Tekrarlayabileceğim tamamlanmış bir sesli yanıt yok.",
+    "a limited reply must not become replayable completed context");
+  await page.waitForFunction(()=>window.__voice.sources===34);
+  assert.equal((await observation()).requests,limitBriefDelivered.requests);
+  assert.equal((await observation()).speech.length,limitBriefDelivered.speech.length+1);
+  await page.evaluate(()=>window.__voice.outputs.at(-1).onended());
+  await stopFixtureSilence();
+  keepFixtureQuiet();
+  await pause(475);
+  await stopFixtureSilence();
+  const emphaticPrompt = "Kısa bir yanıtla devam edelim mi?";
+  const releaseEmphatic = async stage => page.request.post(new URL("/api/browser-test/standalone/emphatic/" + stage, origin).href);
+  const emphaticBefore = await observation();
+  await addressed(1.236);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).standalone[emphaticPrompt].partial_sent, "the native model never sent the emphatic prefix");
+  assert.equal((await observation()).speech.length, emphaticBefore.speech.length, "an undelimited fragment must not start audio");
+  assert.equal((await releaseEmphatic("boundary")).status(), 200);
+  await wait(async () => (await observation()).speech.at(-1) === "Evet!",
+    "a verified emphatic answer must reach synthesis before any model tail");
+  await page.waitForFunction(() => window.__voice.sources === 35);
+  assert.equal((await observation()).standalone[emphaticPrompt].tail_released, false);
+  assert.equal((await releaseEmphatic("tail")).status(), 200);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await page.waitForFunction(() => window.__voice.sources === 36);
+  const emphaticAfter = await observation();
+  assert.deepEqual(emphaticAfter.speech.slice(emphaticBefore.speech.length), ["Evet!", "İkinci seçeneğe birlikte bakalım."]);
+  assert.equal(emphaticAfter.requests, emphaticBefore.requests + 1);
+  assert.equal(emphaticAfter.catalog_checks, emphaticBefore.catalog_checks + 1);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await stopFixtureSilence();
   await page.getByRole("button", { name: "Mikrofonu kapat", exact: true }).last().click();
   await wait(async () => (await observation()).state === "idle", "the fresh replay session was not independently closed");
 
@@ -681,7 +729,7 @@ try {
   const accepted = page.getByText("Onaylı model kimliğini yerelde doğrulama", { exact: true });
   const denied = page.getByText("Model kimliği doğrulanamadığında geçen süre", { exact: true });
   await accepted.waitFor();
-  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /25 ölçüm/);
+  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /27 ölçüm/);
   assert.match(await denied.evaluate(node => node.nextElementSibling.textContent), /1 ölçüm/);
   await disclosures.click();
   await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.
