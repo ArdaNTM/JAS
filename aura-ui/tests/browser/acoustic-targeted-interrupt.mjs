@@ -84,6 +84,7 @@ async function verify(negotiated, mode="interrupt") {
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
     const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], contexts = [], external = [];
+    const firstAudioReports = [];
     let newSessionObservedWarm = false;
     let session;
     page.on("pageerror", error => errors.push(error.message));
@@ -183,6 +184,8 @@ async function verify(negotiated, mode="interrupt") {
           ...(negotiated ? { target_speech_request_id: request.target_speech_request_id, applied:false } : {}) } });
       }
       if (url.pathname === "/api/speech/sessions/latency") {
+        const sample = req.postDataJSON();
+        if (sample?.stage === "browser_first_audio") firstAudioReports.push(sample);
         return route.fulfill({ json: { ok:true } });
       }
       return route.fulfill({ status:404, json:{} });
@@ -293,8 +296,16 @@ async function verify(negotiated, mode="interrupt") {
       };
       await turn("İki bölümlü yanıt.");
       await wait(() => speeches.length === 2, "same live turn has two exact TTS acknowledgments");
+      const firstReport = page.waitForResponse(response => response.url().endsWith("/api/speech/sessions/latency")
+        && response.request().postDataJSON()?.stage === "browser_first_audio");
       await ready(speeches[0], encoded(1));
       await page.waitForFunction(() => window.__voice.clockStarts.length === 1);
+      assert.equal((await firstReport).status(), 200);
+      assert.equal(firstAudioReports.length, 1);
+      assert.equal(firstAudioReports[0].session_id, session);
+      assert.equal(firstAudioReports[0].confirmed, true);
+      assert.ok(Number.isFinite(firstAudioReports[0].milliseconds) && firstAudioReports[0].milliseconds >= 0);
+      assert.deepEqual(Object.keys(firstAudioReports[0]).sort(), ["confirmed", "milliseconds", "session_id", "stage"]);
       await ready(speeches[1], encoded(-1));
       await page.waitForFunction(() => window.__voice.outputDecodes === 2);
       if (actualClockHandoff) {
@@ -378,6 +389,11 @@ async function verify(negotiated, mode="interrupt") {
         assert.ok(gapMs >= 174 && gapMs <= 176, `expected injected renderer gap, got ${gapMs} ms`);
         assert.equal(await stage.getByText("Planlanan ses başlangıcına kalan süre (ses saati)", {exact:true}).count(), 0);
       }
+      await page.evaluate(() => window.__voice.outputs[1].onended());
+      // Let the renderer finish the preplanned successor and settle queued requests.
+      await page.waitForLoadState("networkidle");
+      assert.equal(firstAudioReports.length, negotiated ? 1 : 2,
+        "an exact acoustic reply's later scheduled clip must not count as another first browser audio sample");
       assert.equal(await page.evaluate(() => window.__voice.captures), 1);
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);
@@ -410,6 +426,7 @@ async function verify(negotiated, mode="interrupt") {
         await delay(120);
         assert.deepEqual(await page.evaluate(() => [window.__voice.sources, window.__voice.outputDecodes]), [0, 0]);
         assert.equal(speeches.length, 1, "invalid pre-schedule ACK cannot progress the response");
+        assert.deepEqual(firstAudioReports, [], "a first ticket revoked before the graph is not a timing sample");
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
         console.log("PASS acoustic handoff rejects a mismatched ACK before queued WAV decode or schedule.");
@@ -782,7 +799,10 @@ async function verify(negotiated, mode="interrupt") {
   }
 }
 
-if (process.argv.includes("--graph-onset-only")) {
+if (process.argv.includes("--first-audio-samples-only")) {
+  await verify(true, "clock-handoff");
+  await verify(false, "clock-legacy");
+} else if (process.argv.includes("--graph-onset-only")) {
   await verify(true, "clock-graph-onset");
 } else if (process.argv.includes("--clock-handoff-only")) {
   for (const mode of ["clock-legacy", "clock-handoff", "clock-cut", "clock-late-cut"]) await verify(true, mode);

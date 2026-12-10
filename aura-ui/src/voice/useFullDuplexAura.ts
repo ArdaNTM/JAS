@@ -485,6 +485,7 @@ export function useFullDuplexAura(
         // Ready consumes the event ticket, not the pre-start cancellation
         // hook. An exact stop may arrive while the accepted WAV is decoding.
         const measurement = speechSchedules.current.get(requestId);
+        const scopedAcousticPlayback = acousticCapture.current && scopedCutSession.current === id;
         const forgetSchedule = () => speechSchedules.current.delete(requestId);
         let naturallyEnded = false;
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
@@ -551,7 +552,13 @@ export function useFullDuplexAura(
           setSpeaking(true);
           onSpeechStateRef.current?.("speaking");
           // Historical protocol stage: event receipt to accepted Web Audio scheduling, not speaker output.
-          void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
+          // In negotiated acoustic chat the exact first ticket is known. A queued
+          // continuation or replay can wait behind active sound and would skew
+          // the first-response histogram. Missing first evidence stays missing.
+          if (!scopedAcousticPlayback || measurement?.firstAcousticClip === true) {
+            void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true,
+              stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
+          }
         }, 1, { shouldStart: isCurrent, guardReplyPlayback: true, replySignal: cut.signal,
           onNaturalEnd: () => {
             if (!isCurrent()) return;
