@@ -66,8 +66,8 @@ function measure(value: unknown, key: Size, label: string) {
   }
   return value;
 }
-function list(value: unknown, min: number, max: number, warning: string): unknown[] {
-  if (!Array.isArray(value) || value.length < min || value.length > max) throw Error(warning);
+function list(value: unknown, min: number, max: number|null, warning: string): unknown[] {
+  if (!Array.isArray(value) || value.length < min || (max!==null&&value.length > max)) throw Error(warning);
   return Array.from(value);
 }
 
@@ -75,13 +75,14 @@ function list(value: unknown, min: number, max: number, warning: string): unknow
 // opaque wire IDs themselves remain the stable joins for asset generation.
 const displayKey = (name: string) => name.normalize("NFKC").trim().replace(/ +/g, " ").toLocaleLowerCase(LANG);
 
-export function inspectStoryCast(value: unknown): StoryCast {
+function inspectLocalStory(value: unknown, packageBound:boolean): StoryCast {
   const data = row(value, ["title", "premise", "locations", "characters"], "Öykü");
   const title = inline(data.title, "title", "Öykü adı");
   const premise = inline(data.premise, "premise", "Öykünün konusu");
   const roomIds = new Set<string>();
   const roomNames = new Set<string>();
-  const locations = list(data.locations, 1, 3, "Bu yerel öykü paketinde bir ile üç mekân olmalı.").map((candidate, i): CastRoom => {
+  const locations = list(data.locations, 1, packageBound ? 3 : null, packageBound
+    ? "Bu yerel öykü paketinde bir ile üç mekân olmalı." : "Portre öyküsünde en az bir mekân olmalı.").map((candidate, i): CastRoom => {
     const label = `${i + 1}. mekân`;
     const item = row(candidate, ["id", "label", "kind", "hook"], label);
     const id = identifier(item.id, label);
@@ -97,7 +98,9 @@ export function inspectStoryCast(value: unknown): StoryCast {
   const actorNames = new Set<string>();
   const actorGoals = new Set<string>();
   const occupied = new Set<string>();
-  const characters = list(data.characters, 1, STORY_CAST_BATCH, `Bu üretim paketinde 1–${STORY_CAST_BATCH} karakter olmalı. Daha geniş kadroyu ayrı üretim paketlerine böl; hiçbir karakter kırpılmaz.`)
+  const characters = list(data.characters, 1, packageBound ? STORY_CAST_BATCH : null, packageBound
+    ? `Bu üretim paketinde 1–${STORY_CAST_BATCH} karakter olmalı. Daha geniş kadroyu ayrı üretim paketlerine böl; hiçbir karakter kırpılmaz.`
+    : "Portre öyküsünde en az bir karakter olmalı.")
     .map((candidate, i): CastActor => {
       const label = `${i + 1}. karakter`;
       const item = row(candidate, ["id", "name", "role", "location", "goal", "height", "shoulders", "arms", "palette", "prop"], label);
@@ -126,6 +129,15 @@ export function inspectStoryCast(value: unknown): StoryCast {
   const empty = locations.find(location => !occupied.has(location.id));
   if (empty) throw Error(`${empty.label} mekânına en az bir karakter bağla.`);
   return { title, premise, locations, characters };
+}
+
+export function inspectStoryCast(value: unknown): StoryCast {
+  return inspectLocalStory(value,true);
+}
+
+/** Read the cast for one portrait without applying a render package's row budget. */
+export function readPortraitStoryCast(bytes:ArrayBuffer): StoryCast {
+  return inspectLocalStory(decodeBoundedLocalStoryObject(bytes,STORY_LIMIT),false);
 }
 
 export function readStoryCast(bytes: ArrayBuffer): StoryCast {

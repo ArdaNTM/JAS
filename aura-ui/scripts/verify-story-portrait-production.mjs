@@ -29,6 +29,17 @@ const exactOptions=(object,key,options)=>{
   if(options===undefined)assert.equal(Object.hasOwn(object,key),false,"legacy transport omits the option field");
   else assert.deepEqual(object[key],options,"explicit choices are canonical and bound");
 };
+function largeSource(bytes){
+  const story=JSON.parse(bytes);
+  const target=story.characters.find(row=>row.id==="jale");
+  const alternate=story.characters.find(row=>row.id==="ipek");
+  const room=story.locations.find(row=>row.id===target.location);
+  story.locations=[...Array.from({length:8},(_,i)=>({...room,id:`durak-${i}`,label:`Durak ${i}`})),room];
+  story.characters=[{...alternate,location:"durak-0"},...Array.from({length:31},(_,i)=>({
+    ...target,id:`yolcu-${i}`,name:`Yolcu ${i}`,goal:`${i}. duraktaki saati kontrol et`,location:`durak-${i%8}`,
+  })),target];
+  return Buffer.from(JSON.stringify(story));
+}
 function realGlb(bytes){
   assert.equal(bytes.subarray(0,4).toString(),"glTF");
   assert.equal(bytes.readUInt32LE(4),2);
@@ -87,7 +98,9 @@ try {
     };
     const previous=await observe();
     assert.equal(previous.outputs.length,index);
-    const story=Buffer.from(previous.story,"base64"),portrait=Buffer.from(previous.portrait,"base64");
+    const rawStory=Buffer.from(previous.story,"base64");
+    const story=width===1280?largeSource(rawStory):rawStory;
+    const portrait=Buffer.from(previous.portrait,"base64");
     const studio=page.getByRole("region",{name:"Öykü portre atölyesi",exact:true});
     const preparePlan=studio.getByRole("button",{name:"Portre planını incele",exact:true});
     async function openStudio(){
@@ -98,6 +111,12 @@ try {
       await studio.getByRole("button",{name:"Portre atölyesini aç",exact:true}).click();
       await studio.getByLabel("Portre öyküsü dosyası seç",{exact:true}).setInputFiles(file("oyku.json",story));
       await studio.getByRole("status").getByText(/öykü karakteri bulundu/u).waitFor();
+      if(width===1280){
+        const characters=studio.getByLabel("Öykü karakteri",{exact:true});
+        assert.equal(await characters.locator("option").count(),33);
+        assert.equal(await characters.locator("option").last().getAttribute("value"),"jale");
+        assert.equal(await studio.getByRole("button",{name:"Eksik portreleri gözden geçir",exact:true}).count(),0);
+      }
       await studio.getByLabel("Portre taslağı aç",{exact:true}).setInputFiles(file("portre.json",portrait));
       await studio.getByRole("status").getByText(/Portre taslağı açıldı/u).waitFor();
       await studio.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
@@ -333,7 +352,8 @@ try {
       assert.equal(SHA(manifestRaw),acknowledgedProduction.makbuz.manifest_sha256);
       const manifest=JSON.parse(manifestRaw);
       assert.deepEqual(manifest.characters.map(character=>character.id),["jale"]);
-      assert.equal(manifest.locations.length,1);
+      assert.deepEqual(manifest.locations.map(room=>room.id),
+        [JSON.parse(story).characters.find(row=>row.id==="jale").location]);
       assert.equal(manifest.external_upload,false);
       const actor=manifest.characters[0];
       const glb=realGlb(fileBytes("karakter-jale.glb"));
@@ -361,9 +381,13 @@ try {
 
     const alterStory=Buffer.concat([story,Buffer.from("\n")]);
     const alternate=Buffer.from(previous.alternate,"base64");
+    const changedOther=JSON.parse(story);
+    changedOther.characters[0].goal+=" — önceki not düzeltildi";
+    const changedOtherBytes=Buffer.from(JSON.stringify(changedOther));
     for(const different of [
       {...selected,cikti_adi:job+"-other"},
       {...selected,oyku:alterStory.toString("base64"),oyku_izi:SHA(alterStory)},
+      {...selected,oyku:changedOtherBytes.toString("base64"),oyku_izi:SHA(changedOtherBytes)},
       {...selected,portre:alternate.toString("base64"),portre_izi:SHA(alternate),karakter:"ipek"},
       ...distinct,
     ]){
@@ -412,7 +436,7 @@ try {
     assert.deepEqual(final.outputs,produced.outputs);
     assert.deepEqual([errors,outside],[[],[]]);
     await context.close();
-    console.log(`PASS ${width}: ${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
+    console.log(`PASS ${width}: ${width===1280?"33 cast / 9 rooms → 1 actor + 1 room, ":""}${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
   }
 } finally { await browser.close(); }
 

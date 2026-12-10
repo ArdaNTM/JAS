@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T04:44:51.148830+00:00",
-  "git_commit": "dbf113c19a62a6dfdd0f350032c6ba0fe63fd911",
+  "generated_at": "2026-12-10T05:10:15.855101+00:00",
+  "git_commit": "8e6af64b4dd68be29c085438d5a081ce266541f4",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:52ba881065ad2bbc11d3217255cdf2ee3e485ac8649787db64ac5a745125f88b",
+  "release_digest": "sha256:34c0e873343f6257594921d94abf7b830ca5fc6b7e6bc2fd055b1f23053b1414",
   "file_count": 1287,
   "files": [
     {
@@ -1018,7 +1018,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitAuthoring.tsx",
-      "sha256": "386e18053cc766a48860e1cb5bffd6437fdd5bf7e826b21494f35239e47d1ac9"
+      "sha256": "b2c6f70ceca80f443abba0240a96e145bb86cda96990b6386f6e13a336dc76cf"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitDepthReview.tsx",
@@ -1846,11 +1846,11 @@
     },
     {
       "path": "aura-ui/src/spatial/storyCastDraft.ts",
-      "sha256": "52edc2e7043d287eac56c70df657e816aba4da74e4b770f760749ee4abe57973"
+      "sha256": "926f037661ab65f5dd5b5d3f8f90736c5c802444eaa4285521ef68cc172e4f90"
     },
     {
       "path": "aura-ui/src/spatial/storyCostumeDraft.ts",
-      "sha256": "b55619ff7b401333debbb2848e364eac4975e8e7bb5bde42e8b3dda80682d1b9"
+      "sha256": "7a2d83ca57cccb12c647f216221f6694c2617d5c23f0766834d2474413368e5a"
     },
     {
       "path": "aura-ui/src/spatial/storyDialogueDraft.ts",
@@ -1906,7 +1906,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyPortraitProduction.ts",
-      "sha256": "6d71996d5eb5a239f928e73ac319352b762916c737b73a1269695dacc78b9f88"
+      "sha256": "ff39c0500fa59a216afc0d24122991faad27a10a3b86af0494b523766cffb4ba"
     },
     {
       "path": "aura-ui/src/spatial/storyPortraitReviewSheets.ts",
@@ -4466,7 +4466,7 @@
     },
     {
       "path": "core/src/aura_core/providers/portrait_production_mcp.py",
-      "sha256": "5bc6c9947e5447a2b6ed0529e3443b7c1556effa242624227825847ebd13a9e6"
+      "sha256": "5506f2181b4e94e025ddc9814d3dfab4addd4e22fca853e27ca5375b73102a50"
     },
     {
       "path": "core/src/aura_core/providers/portrait_recipe_source.py",
@@ -5098,7 +5098,7 @@
     },
     {
       "path": "docs/aura-portre-is-sirasi.md",
-      "sha256": "87f25291300af2667fef7d2dbbab60bf32ae6baeeb0d7dba6504b11b005787bf"
+      "sha256": "c57eed0a09801c5bb29f882d3dbd92dbf33f452cf73b84e842ce663c0d5681c4"
     },
     {
       "path": "release-manifest.f26.json",

@@ -50,6 +50,35 @@ test("selection freezes exact owner files and projects only one linked V2 portra
   assert.deepEqual((await pending).body,output.body);
 });
 
+test("one reviewed portrait can be staged from a byte-bounded story of 33 roles and nine rooms",async t=>{
+  const {select,story,design}=await setup(t);
+  const original=JSON.parse(Buffer.from(story));
+  const person=original.characters.find(row=>row.id==="jale");
+  const room=original.locations.find(row=>row.id===person.location);
+  const longer={...original,locations:[
+    ...Array.from({length:8},(_,i)=>({...room,id:`durak-${i}`,label:`Durak ${i}`})),room,
+  ],characters:[
+    ...Array.from({length:32},(_,i)=>({...person,id:`oyuncu-${i}`,name:`Yolcu ${i}`,
+      goal:`Durak kaydını incele: ${i}.`,location:`durak-${i%8}`})),person,
+  ]};
+  const source=encode(longer);
+  const originalPortrait=design.portreler.find(row=>row.karakter==="jale");
+  const edition=encode({surum:2,portreler:[originalPortrait,{...originalPortrait,karakter:"oyuncu-0"}]});
+  const result=await select("jale","yalniz-jale",{story:source,storySha:sha(source),edition,planSha:sha(edition)});
+  assert.equal(result.room,room.id);
+  assert.deepEqual(Buffer.from(result.body.oyku,"base64"),Buffer.from(source));
+  assert.deepEqual(JSON.parse(Buffer.from(result.body.portre,"base64")).portreler,[originalPortrait]);
+  for(const duplicate of [
+    {...longer,characters:[person,...longer.characters]},
+    {...longer,locations:[room,...longer.locations]},
+    {...longer,characters:longer.characters.map(row=>row.id==="jale"?{...row,location:"eksik"}:row)},
+  ]){
+    const changed=encode(duplicate);
+    await assert.rejects(select("jale","yalniz-jale",{story:changed,storySha:sha(changed),edition,planSha:sha(edition)}));
+  }
+});
+
+
 test("exact review echo and reattached status use only same-origin local endpoints",async t=>{
   const {api,select}=await setup(t);
   const choice=await select();

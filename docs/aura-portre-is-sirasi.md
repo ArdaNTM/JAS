@@ -11,6 +11,23 @@ mekândır. Daha büyük toplam kadrolar ayrı öykü paketleri
 ile yürütülebilir; bu araç proje toplamını kısaltmaz veya 25'ten büyük
 tek paketi sessizce parçalamaz. Seçilmeyen karakterlere görev üretmez.
 
+
+### Büyük öyküden tek portre
+
+**Yerel portre iş sırası** ve toplu sahne paketi yukarıdaki paket
+sınırlarını korur. Yalnız bir karakter üreteceksen **Portre Atölyesi →
+Portre öyküsü dosyası seç** yolunda tam öyküyü aç; öyküyü karakter veya
+mekân sayısına göre bölmen gerekmez. Öykü dosyasının 32 KiB sınırı ile
+karakter ve mekân kimliği kontrolleri değişmedi. Geniş öyküde tüm
+karakterler seçim kutusunda kalır. Seçtiğin karakter için planı hazırla
+ve **İzinli üretim seçimini aç**; öyküden yalnız o karakter ve mekânı
+Blender'a gider. Taslak dosyası ve ayrı onay bir toplu üretim başlatmaz.
+
+Onay tam öykünün izine bağlı kalır: Seçilmeyen bir karakteri bile
+değiştirirsen eski onay yeni dosyaya taşınmaz. Bir sonraki karakter için
+yeni tek kullanımlık onay gerekir. Bu yol yapılandırılmış yerel Linux
+üreticisi içindir; bulut veya Windows üretimini açmaz.
+
 ## İlk iş sırası
 
 Tam öykü ve sürüm 2 portre taslaklarının SHA-256 izlerini seçime yaz.

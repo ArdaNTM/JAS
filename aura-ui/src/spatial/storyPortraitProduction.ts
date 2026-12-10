@@ -1,5 +1,5 @@
-import { decodeBoundedLocalStoryObject, readCostumeStory, STORY_LIMIT } from "./storyCostumeDraft";
-import { readStoryCast } from "./storyCastDraft";
+import { decodeBoundedLocalStoryObject, readPortraitStory, STORY_LIMIT } from "./storyCostumeDraft";
+import { readPortraitStoryCast } from "./storyCastDraft";
 import { decodePortraitPlan, PORTRAIT_LIMIT } from "./storyPortraitDraft";
 
 const BASE = "/api/creative/local-portrait";
@@ -107,9 +107,9 @@ export async function makePortraitProductionSelection(
   }
   const options=productionOptions===undefined?undefined:exactOptions(productionOptions);
   const storyCopy=storyBytes.slice(0), portraits=reviewedPortrait.slice(0);
-  const localStory=readCostumeStory(storyCopy);
+  const localStory=readPortraitStory(storyCopy);
   const plan=decodePortraitPlan(portraits,localStory);
-  const person=readStoryCast(storyCopy).characters.find(item=>item.id===actor);
+  const person=readPortraitStoryCast(storyCopy).characters.find(item=>item.id===actor);
   const portrait=plan.portreler.find(item=>item.karakter===actor);
   if (!person || !safeId(person.location) || !portrait || plan.surum!==2) {
     throw Error("Yalnız bağlı bir mekânı olan, sürüm 2 planındaki seçili portre üretilebilir.");
