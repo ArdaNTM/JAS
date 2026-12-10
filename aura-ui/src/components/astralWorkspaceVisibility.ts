@@ -19,8 +19,11 @@ export function astralFocusScrollOffset(itemTop:number,itemBottom:number,availab
 
 export function keepAstralWorkspaceFocus(panel:HTMLDivElement) {
   const focused = document.activeElement;
-  if (!(focused instanceof HTMLElement) || !panel.contains(focused)
-    || focused.closest(".crest-appearance-heading,.crest-profile-actions")) return;
+  if (!(focused instanceof HTMLElement) || !panel.contains(focused)) return;
+  // Header and footer only stay visible by themselves in the sticky layout.
+  // Revealing the current action after a compact reflow must include both.
+  if (panel.dataset.workspaceSticky === "true"
+    && focused.closest(".crest-appearance-heading,.crest-profile-actions")) return;
   const outer=panel.getBoundingClientRect();
   const item=focused.getBoundingClientRect();
   const style=getComputedStyle(panel);

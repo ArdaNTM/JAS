@@ -106,6 +106,39 @@ try {
       await keyboard(button("Biçim"));
       assert.equal(await option.isChecked(), true, "reflow and tab switches preserve the staged selection");
       assert.equal(await original.getAttribute("data-crest-shape"), priorShape);
+      if (touch) {
+        async function fixedFocus(control) {
+          await control.focus();
+          await page.setViewportSize({width:390,height:280});
+          await page.waitForFunction(() => document.querySelector(".crest-links").dataset.workspaceSticky === "false");
+          return control.evaluate(el => {
+            const panel = el.closest(".crest-links");
+            const box = el.getBoundingClientRect(), outer = panel.getBoundingClientRect();
+            const top = Math.max(visualViewport.offsetTop, outer.top);
+            const bottom = Math.min(visualViewport.offsetTop + visualViewport.height, outer.bottom);
+            const x = box.x + box.width / 2, y = box.top + box.height / 2;
+            return { focused:document.activeElement === el, hit:el.contains(document.elementFromPoint(x,y)),
+              top:box.top, bottom:box.bottom, viewport:[top,bottom], scroll:panel.scrollTop };
+          });
+        }
+        await cdp.send("Emulation.setPageScaleFactor", {pageScaleFactor:1});
+        await page.setViewportSize({width:960,height:980});
+        await page.waitForFunction(() => document.querySelector(".crest-links").dataset.workspaceSticky === "true");
+        const apply = button("Görünümü uygula");
+        const inspection = await fixedFocus(apply);
+        console.log("SHORT WORKSHOP FOOTER:", JSON.stringify(inspection));
+        assert.equal(inspection.focused, true);
+        assert.equal(inspection.hit, true, "focused apply button stays visible when its footer stops being sticky");
+        assert.ok(inspection.top >= inspection.viewport[0] - 2 && inspection.bottom <= inspection.viewport[1] + 2);
+        assert.equal(await option.isChecked(), true);
+        assert.equal(await original.getAttribute("data-crest-shape"), priorShape);
+        await page.keyboard.press("Enter");
+        await panel.waitFor({state:"hidden"});
+        assert.notEqual(await original.getAttribute("data-crest-shape"), priorShape,
+          "the still-focused action remains operable from the keyboard");
+        assert.equal(await button("Amblem görünümünü değiştir").evaluate(el => el === document.activeElement), true);
+        console.log("PASS 390×280: focused Apply stays visible and operable after the sticky footer becomes static.");
+      }
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       assert.equal(await crest.evaluate(el => document.activeElement === el), true);
