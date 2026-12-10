@@ -9,7 +9,10 @@ const browser = await chromium.launch({
   args: runtime?.args.filter(arg => !restricted.has(arg.split("=")[0])) ?? ["--no-sandbox", "--disable-dev-shm-usage", "--mute-audio"],
 });
 
-const crownMode = process.argv.includes("--compact-crown") || process.argv.includes("--baseline-compact-crown");
+const tapPaint = process.argv.includes("--compact-tap-paint") || process.argv.includes("--baseline-compact-tap-paint");
+const baselinePaint = process.argv.includes("--baseline-compact-tap-paint");
+const systemScheme = process.env.AURA_TEST_FORCED_SCHEME === "dark" ? "dark" : "light";
+const crownMode = tapPaint || process.argv.includes("--compact-crown") || process.argv.includes("--baseline-compact-crown");
 const baselineCrown = process.argv.includes("--baseline-compact-crown");
 const compactError = process.argv.includes("--compact-error") || process.argv.includes("--baseline-compact-error");
 const baselineError = process.argv.includes("--baseline-compact-error");
@@ -32,7 +35,7 @@ try {
     const violations = [];
     try {
       page.setDefaultTimeout(7500);
-      await page.emulateMedia({ reducedMotion:"reduce", forcedColors:forced?"active":"none" });
+      await page.emulateMedia({ reducedMotion:"reduce", forcedColors:forced?"active":"none", ...(tapPaint?{colorScheme:systemScheme}:{}) });
       await page.addInitScript(() => {
         for (const name of ["getUserMedia", "getDisplayMedia"]) {
           navigator.mediaDevices[name] = () => { throw Error("Unexpected native device request"); };
@@ -88,7 +91,37 @@ try {
           continue;
         }
         assert.ok(crown.top>=crown.mast+2&&crown.hits.every(Boolean),JSON.stringify(crown));
+        const paintBounds=tapPaint?await crest.boundingBox():null;
         await page.touchscreen.tap(crown.point.x,crown.point.y);
+        if (paintBounds) {
+          // A painted compositor highlight is not part of elementFromPoint.
+          // Sample the frame after the real touch, before another action can
+          // clear it, without uploading or modifying the captured pixels.
+          const png=await page.screenshot({ scale:"css" });
+          const contrastingRatio=await page.evaluate(async({data,box})=>{
+            const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+            const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/png"}));
+            const canvas=new OffscreenCanvas(bitmap.width,bitmap.height);
+            const context=canvas.getContext("2d");
+            context.drawImage(bitmap,0,0);
+            bitmap.close();
+            const area=context.getImageData(Math.ceil(box.x)+8,Math.ceil(box.y)+8,
+              Math.floor(box.width)-16,Math.floor(box.height)-16).data;
+            let dark=0,light=0;
+            for(let i=0;i<area.length;i+=4) {
+              if (Math.max(area[i],area[i+1],area[i+2])<=32) dark++;
+              else if (Math.min(area[i],area[i+1],area[i+2])>=220) light++;
+            }
+            return Math.min(dark,light)/(area.length/4);
+          },{data:png.toString("base64"),box:paintBounds});
+          if(baselinePaint){
+            assert.ok(contrastingRatio<.01,`uniform tap paint: ${contrastingRatio}`);
+            console.log(`STOCK ${width}×${height} ${systemScheme}: solid touch rectangle erases contrasting ink`);
+            continue;
+          }
+          assert.ok(contrastingRatio>.025 && contrastingRatio<.25,`shortcut text lost contrast: ${contrastingRatio}`);
+          console.log(`PASS ${width}×${height} ${systemScheme}: first forced-color touch paint stays readable (${Math.round(contrastingRatio*100)}% contrasting pixels)`);
+        }
         await button("Yazı alanına git").waitFor();
         await crest.focus();
         await page.keyboard.press("Tab");
