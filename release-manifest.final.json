@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T01:38:29.137570+00:00",
-  "git_commit": "d760433eb622d810f9c259f459220dc7506fa63b",
+  "generated_at": "2026-12-10T02:09:41.990950+00:00",
+  "git_commit": "488e08bedd73eb130b909905263af04e4f1d8e8e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c4985ca992f9141c4d2c8f6723ca6bac881abd21daabb17e5092a0757e106a6c",
-  "file_count": 1282,
+  "release_digest": "sha256:ab76e45386eaa1089ffdad2cbc37b9673b028f8b95e311020d183e0b5aafb693",
+  "file_count": 1284,
   "files": [
     {
       "path": ".gitattributes",
@@ -2546,7 +2546,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "64bbdf5428df090aecaf86e919baf091659da10a186d4d3b13dbd3c45f1bd50a"
+      "sha256": "5895b4e395635d9d2fa431dbfc2547e8653e4468c534d81b7877b4f1a87dc06e"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2627,6 +2627,10 @@
     {
       "path": "core/scripts/story_actor_clothing/verify_import.gd",
       "sha256": "3a4101c4e3c19d60fdd764f772357989e6841ddd650b367d6e8e25b4d9c095c8"
+    },
+    {
+      "path": "core/scripts/story_actor_derin_normal_relief.py",
+      "sha256": "776c29ce23f1ff3eda82ec79dd1dfb413b0b1b87aae47d29ab14b99c02773b0d"
     },
     {
       "path": "core/scripts/story_actor_expression_pair_receipt.py",
@@ -4835,6 +4839,10 @@
     {
       "path": "core/tests/test_startup_responsiveness.py",
       "sha256": "bfbcec9fb5fb836ace66d6f8f91e89df4fd4612dc3d5f06db24752fa6334ca62"
+    },
+    {
+      "path": "core/tests/test_story_actor_derin_normal_relief.py",
+      "sha256": "8552b6bde47b4ff6801459f8ac63b7afe27cfd06fb41404bd39dfa8946663507"
     },
     {
       "path": "core/tests/test_story_actor_expression_pair_receipt.py",
