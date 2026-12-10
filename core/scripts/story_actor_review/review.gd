@@ -19,6 +19,7 @@ const QUARTER := 1
 const PoseModel=preload("res://pose_memory.gd")
 const CloseupModel=preload("res://closeup_views.gd")
 const IrisTrial=preload("res://iris_trial.gd")
+const MouthTrial=preload("res://mouth_trial.gd")
 const CLOSEUPS:Array[String]=["yuz","goz","agiz"]
 const CLOSEUP_LABELS:Array[String]=["Yüz","Gözler","Ağız"]
 const WORKING:=0
@@ -72,6 +73,9 @@ var side_camera:=Camera3D.new()
 var optic:=IrisTrial.new()
 var optic_menu:OptionButton
 var optic_note:Label
+var mouth:=MouthTrial.new()
+var mouth_menu:OptionButton
+var mouth_note:Label
 
 func _initialize() -> void:
     call_deferred("_start")
@@ -205,7 +209,7 @@ func face_region()->AABB:
 
 func _start()->void:
     var args:=OS.get_cmdline_user_args()
-    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2]!="iris-denemesi"):
+    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2] not in ["iris-denemesi","dudak-denemesi"]):
         fail("Yerel plan onayı ve inceleme kipi gerekli.")
         return
     var figure:=read_model(args[0])
@@ -214,11 +218,17 @@ func _start()->void:
             figure.free()
         fail("Kesin Derin paketi veya yedi yerel mimik doğrulanamadı.")
         return
-    if args.size()==3:
+    if args.size()==3 and args[2]=="iris-denemesi":
         var bytes:=read_exact(IrisTrial.LEAF,IrisTrial.BYTES,IrisTrial.SHA,IrisTrial.BYTES)
         if bytes.is_empty() or not optic.prepare(figure,bytes):
             figure.free()
             fail("Açıkça seçilen sabit Derin iris denemesi doğrulanamadı.")
+            return
+    if args.size()==3 and args[2]=="dudak-denemesi":
+        var data:=read_exact(MouthTrial.LEAF,MouthTrial.BYTES,MouthTrial.SHA,MouthTrial.BYTES)
+        if data.is_empty() or not mouth.prepare(selected,data):
+            figure.free()
+            fail("Açıkça seçilen sabit Derin dudak denemesi doğrulanamadı.")
             return
     if not build(figure):
         fail("Derin yüzünün onaylı ön yönü ve kadrajı bulunamadı.")
@@ -292,13 +302,16 @@ func build(figure:Node3D)->bool:
     var scroll:=ScrollContainer.new()
     scroll.custom_minimum_size.x=344.
     scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-    if optic.target!=null:
+    if optic.target!=null or mouth.target!=null:
         # Keep the material selector reachable when the user has scrolled
         # to a pose or paired close-up lower down the same sidebar.
         var sidebar:=VBoxContainer.new()
         sidebar.custom_minimum_size.x=344.
         layout.add_child(sidebar)
-        build_optic_controls(sidebar)
+        if optic.target!=null:
+            build_optic_controls(sidebar)
+        if mouth.target!=null:
+            build_mouth_controls(sidebar)
         scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
         sidebar.add_child(scroll)
     else:
@@ -374,6 +387,51 @@ func request_optic(index:int)->void:
     optic_menu.select(index)
     optic_note.text=("Kahverengi iris denemesi seçili; kornea pasif." if optic.changed else
         "Özgün göz seçili. Poz ve ışık, iki malzemede aynı kalır.")
+
+func build_mouth_controls(controls:VBoxContainer)->void:
+    label(controls,"Dudak duruşunu karşılaştır")
+    mouth_menu=OptionButton.new()
+    mouth_note=Label.new()
+    mouth_menu.accessibility_name="Yerel Derin dudak duruşu"
+    mouth_menu.add_item("Özgün ağız",0)
+    mouth_menu.add_item("Ayrı dudak duruşu denemesi",1)
+    mouth_menu.select(0)
+    mouth_menu.item_selected.connect(request_mouth)
+    controls.add_child(mouth_menu)
+    mouth_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    controls.add_child(mouth_note)
+    update_mouth_label()
+
+func request_mouth(index:int)->void:
+    if index not in [0,1] or memory.active_drag():
+        mouth_menu.select(1 if mouth.enabled else 0)
+        return
+    if not mouth.update(index==1,slots):
+        mouth_menu.select(1 if mouth.enabled else 0)
+        mouth_note.text="Dudak denemesi değiştirilemedi; son görünüm korundu."
+        return
+    mouth_menu.select(index)
+    update_mouth_label()
+
+func update_mouth_label()->void:
+    if mouth_note==null:
+        return
+    if not mouth.enabled:
+        mouth_note.text="Özgün ağız seçili. Aynı ifadede iki duruşu karşılaştırabilirsin."
+    elif mouth.applied_level==0:
+        mouth_note.text="Deneme seçili; açık çene veya gülümsemede özgün duruş korunuyor."
+    else:
+        mouth_note.text="Yalnız dudakların dinlenme duruşu değişiyor; poz ve geçmiş aynı."
+
+func refresh_mouth()->void:
+    if mouth.enabled:
+        if mouth.update(true,slots):
+            update_mouth_label()
+        else:
+            # Never keep a replacement built for a different visible pose.
+            mouth.update(false,slots)
+            mouth_menu.select(0)
+            mouth_note.text="Dudak denemesi uygulanamadı; özgün duruşa dönüldü."
 
 func prepare_second_view(group:HBoxContainer,original:SubViewport)->void:
     side_pane.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -476,6 +534,7 @@ func show_pair_pose(index:int)->void:
     for i in NAMES.size():
         var key:=NAMES[i]
         render_mesh_weight(key,float(value[i])/100.)
+    refresh_mouth()
 
 func point_light(stage:Node3D,where:Vector3,strength:float,color:Color)->void:
     var light:=DirectionalLight3D.new()
@@ -588,6 +647,8 @@ func change(raw:float,key:String,count_event:=true)->void:
     var tick:=roundi(clampf(raw,0.,LIMIT)*100.)
     memory.set_tick(NAMES.find(key),tick)
     render_tick(key,tick)
+    if key in ["jawOpen","mouthSmileLeft","mouthSmileRight"]:
+        refresh_mouth()
     refresh_history()
     if count_event:
         events+=1
@@ -603,6 +664,7 @@ func set_visible_pose(values:PackedInt32Array)->void:
         return
     for i in NAMES.size():
         render_tick(NAMES[i],values[i])
+    refresh_mouth()
     refresh_history()
 
 func finish_audition()->void:
@@ -687,6 +749,8 @@ func refresh_history()->void:
     var both:=memory.has_slot("A") and memory.has_slot("B")
     views.disabled=pair_enabled
     pairing.disabled=dragging or closeup_regions.is_empty()
+    if mouth_menu!=null:
+        mouth_menu.disabled=dragging
     for key in ["A","B"]:
         var exists:=memory.has_slot(key)
         (memories[key] as Button).disabled=pair_enabled or dragging or temporary
@@ -829,6 +893,12 @@ func probe(plan_pin:String)->void:
         if optic_report.is_empty():
             fail("Göz geçişi aynı rig, kadraj ve mimiği korumadı.")
             return
+    var mouth_report:Dictionary={}
+    if mouth.target!=null:
+        mouth_report=await probe_mouth()
+        if mouth_report.is_empty():
+            fail("Dudak duruşu aynı rig, kadraj ve mimiği korumadı.")
+            return
     var camera_xyz:=func(v:Vector3):return [v.x,v.y,v.z]
     var result:Dictionary={
         "plan_sha256":plan_pin,"glb_sha256":MODEL_SHA,"kontroller":records,"sinyaller":singles,"poz_gecmisi":journal,"esli_yakin_plan":comparison,
@@ -839,8 +909,138 @@ func probe(plan_pin:String)->void:
     }
     if not optic_report.is_empty():
         result["optik_deneme"]=optic_report
+    if not mouth_report.is_empty():
+        result["dudak_deneme"]=mouth_report
     print("AURA_DERIN_GODOT_KONTROL ",JSON.stringify(result))
     quit(0)
+
+func mouth_weights()->Dictionary:
+    var result:Dictionary={}
+    for key in NAMES:
+        result[key]=selected.get_blend_shape_value(slots[key])
+    return result
+
+func same_mouth_surface(before:ArrayMesh,after:ArrayMesh)->bool:
+    if before.surface_get_format(0)!=after.surface_get_format(0):
+        return false
+    var same:=before.surface_get_arrays(0)
+    var tested:=after.surface_get_arrays(0)
+    for i in Mesh.ARRAY_MAX:
+        if i not in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TANGENT] and same[i]!=tested[i]:
+            return false
+    # Godot repacks tangent components when adding a surface. Require
+    # identical handedness and sub-0.01% component rounding, not bit identity.
+    var a:PackedFloat32Array=same[Mesh.ARRAY_TANGENT]
+    var b:PackedFloat32Array=tested[Mesh.ARRAY_TANGENT]
+    if a.size()!=b.size() or a.size()!=4*MouthTrial.BODY_VERTICES:
+        return false
+    for i in a.size():
+        if not is_finite(b[i]) or (i%4==3 and a[i]!=b[i]) or absf(a[i]-b[i])>.0001:
+            return false
+    return true
+
+func probe_mouth()->Dictionary:
+    if mouth.enabled or mouth_menu.selected!=0 or selected.mesh!=mouth.original:
+        return {}
+    pairing.set_pressed(false)
+    memory=PoseModel.new()
+    set_visible_pose(memory.values())
+    var initial_mesh:=selected.mesh
+    var initial_material:=selected.mesh.surface_get_material(0)
+    var skin:=selected.skin
+    var rig_path:=selected.skeleton
+    var rig:=selected.get_node_or_null(rig_path)
+    var l:=sliders["mouthSmileLeft"] as HSlider
+    var jaw:=sliders["jawOpen"] as HSlider
+    var original_neutral:=snapshot()
+    var oral_neutral:=attached_snapshot()
+    mouth_menu.item_selected.emit(1)
+    await process_frame
+    var neutral_change:=movement(original_neutral,snapshot())
+    if (mouth.applied_level!=MouthTrial.LEVELS or selected.mesh==initial_mesh or neutral_change[0]<=100
+        or neutral_change[0]>=350 or neutral_change[1]>=.001 or not attached_equal(oral_neutral,attached_snapshot())
+        or selected.mesh.surface_get_material(0)!=initial_material or selected.get_blend_shape_count()!=7
+        or not same_mouth_surface(initial_mesh,selected.mesh)):
+        return {}
+    mouth_menu.item_selected.emit(-1)
+    if not mouth.enabled or mouth_menu.selected!=1:
+        return {}
+    mouth_menu.item_selected.emit(0)
+    if selected.mesh!=initial_mesh or not snapshot_equal(original_neutral,snapshot()):
+        return {}
+    jaw.value=.03
+    var original_onset:=snapshot()
+    var oral_onset:=attached_snapshot()
+    mouth_menu.item_selected.emit(1)
+    var onset_change:=movement(original_onset,snapshot())
+    if onset_change[0]<=100 or onset_change[1]<=0. or onset_change[1]>=neutral_change[1] or not attached_equal(oral_onset,attached_snapshot()):
+        return {}
+    jaw.value=.12
+    var wide_on:=snapshot()
+    if selected.mesh!=initial_mesh or mouth.applied_level!=0:
+        return {}
+    mouth_menu.item_selected.emit(0)
+    var wide_change:=movement(wide_on,snapshot())
+    jaw.value=0.
+    l.value=.14
+    var smile_original:=snapshot()
+    mouth_menu.item_selected.emit(1)
+    var smile_change:=movement(smile_original,snapshot())
+    if selected.mesh!=initial_mesh or mouth.applied_level!=0 or wide_change[0]!=0 or smile_change[0]!=0:
+        return {}
+    mouth_menu.item_selected.emit(0)
+    var wanted:=PackedInt32Array([7,12,18,23,2,4,6])
+    for i in NAMES.size():
+        (sliders[NAMES[i]] as HSlider).value=float(wanted[i])/100.
+    (memories["A"] as Button).pressed.emit()
+    jaw.value=.12
+    (memories["B"] as Button).pressed.emit()
+    back.pressed.emit()
+    pairing.set_pressed(true)
+    request_closeup(2)
+    await process_frame
+    await process_frame
+    var front:=camera.transform
+    var side:=side_camera.transform
+    var pose:=mouth_weights()
+    var companions:=attached_snapshot()
+    var past:=memory.undo_depth()
+    var future:=memory.redo_depth()
+    var a:=memory.slot("A")
+    var b:=memory.slot("B")
+    mouth_menu.item_selected.emit(1)
+    var variant_pose:=mouth_weights()
+    if mouth.applied_level<=0 or selected.mesh==initial_mesh or selected.mesh.surface_get_material(0)!=initial_material:
+        return {}
+    mouth_menu.item_selected.emit(0)
+    var returned:=mouth_weights()
+    if (not pair_enabled or camera.transform!=front or side_camera.transform!=side
+        or selected.mesh!=initial_mesh or selected.skin!=skin or selected.skeleton!=rig_path
+        or rig==null or selected.get_node_or_null(rig_path)!=rig or not attached_equal(companions,attached_snapshot())
+        or not sliders_still(wanted) or memory.values()!=wanted or past!=memory.undo_depth()
+        or future!=memory.redo_depth() or a!=memory.slot("A") or b!=memory.slot("B") or pose!=variant_pose or pose!=returned):
+        return {}
+    # Neutral paired inspection needs the preview gate, not the editor's
+    # non-neutral stored slider values. Closing the pair restores the edit.
+    mouth_menu.item_selected.emit(1)
+    pair_expression.item_selected.emit(NEUTRAL_POSE)
+    if mouth.applied_level!=MouthTrial.LEVELS or selected.mesh==initial_mesh or not sliders_still(wanted):
+        return {}
+    pair_expression.item_selected.emit(B_POSE)
+    if mouth.applied_level!=0 or selected.mesh!=initial_mesh or not sliders_still(wanted):
+        return {}
+    pairing.set_pressed(false)
+    if mouth_weights()!=pose or selected.mesh==initial_mesh or mouth.applied_level<=0 or not sliders_still(wanted):
+        return {}
+    mouth_menu.item_selected.emit(0)
+    var weights:Dictionary={}
+    for key in NAMES:
+        weights[key]={"once":pose[key],"deneme":variant_pose[key],"geri":returned[key]}
+    return {"glb_sha256":MouthTrial.SHA,"ilk_gorunum_ozgun":true,"geri_donus_ayni_ag":true,
+        "ayni_iskelet_malzeme":true,"ayni_iki_kamera":true,"ayni_mimik_ve_gecmis":true,"gorsel_kabul":false,
+        "notr_degisen_kose":neutral_change[0],"notr_en_buyuk_metre":neutral_change[1],
+        "acilista_degisen_kose":onset_change[0],"acikta_degisen_kose":wide_change[0],
+        "gulumsemede_degisen_kose":smile_change[0],"mimikler":weights}
 
 func probe_optic()->Dictionary:
     if optic.changed or optic.target.mesh!=optic.original or optic_menu.selected!=0 or optic_menu.get_parent() is ScrollContainer:

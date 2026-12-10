@@ -73,7 +73,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "derive_story_actor_opaque_skin.py",
         "story_actor_expression_pair_receipt.py", "story_actor_godot_preview.py", "story_actor_review_launch.py", "story_actor_review/review.gd", "story_actor_review/pose_memory.gd",
         "story_actor_review/closeup_views.gd",
-        "story_actor_review/iris_trial.gd",
+        "story_actor_review/iris_trial.gd", "story_actor_review/mouth_trial.gd",
         "story_role_handoff.py",
         "story_motion_deck_blender.py", "story_narrative_review.py",
         "story_narrative_ollama.py", "story_cast_project.py", "story_role_proposal.py", "story_role_adoption.py", "story_project_godot.py", "story_project_receipt.py",
