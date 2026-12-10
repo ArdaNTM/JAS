@@ -186,25 +186,22 @@
   .astral-nucleus .crest-activation-hint { color:CanvasText; background:Canvas; border-color:CanvasText; }
 }
 
-/* Touch has neither hover nor a visible keyboard ring on arrival. Make the
-   actual crest button recognizable without adding a second control or more HUD. */
-.astral-nucleus .crest-touch-caption { display:none; }
-@media (hover:none) {
-  .astral-nucleus { --crest-caption-clearance:max(32px, calc(.928125rem + 14px)); }
-  .astral-nucleus .crest-touch-caption {
-    display:flex; align-items:center; justify-content:center; gap:4px;
-    width:max-content; max-width:100%; min-height:20px; margin:0 auto 2px; padding:0 6px;
-    border:1px solid #536a7b; border-radius:999px;
-    color:#e7f8ff; background:#05121c; font:600 .6875rem/1.3 "Segoe UI",sans-serif;
-  }
-  .crest-touch-caption svg {
-    width:12px; height:12px; flex:none; stroke:currentColor; stroke-width:1.5;
-    stroke-linecap:round; stroke-linejoin:round; fill:none;
-  }
-  .crest-toggle[aria-expanded=true] .crest-touch-caption svg { transform:rotate(180deg); }
-  .astral-nucleus > .sovereign-emblem + .crest-label { --crest-caption-clearance:11px; }
+/* Show the quiet shortcut affordance before any pointer or keyboard action.
+   The label stays inside the same button and never shifts the metal face. */
+.astral-nucleus { --crest-caption-clearance:max(32px, calc(.928125rem + 14px)); }
+.astral-nucleus .crest-touch-caption {
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  width:max-content; max-width:100%; min-height:20px; margin:0 auto 2px; padding:0 6px;
+  border:1px solid #536a7b; border-radius:999px;
+  color:#e7f8ff; background:#05121c; font:600 .6875rem/1.3 "Segoe UI",sans-serif;
 }
-@media (hover:none) and (forced-colors:active) {
+.crest-touch-caption svg {
+  width:12px; height:12px; flex:none; stroke:currentColor; stroke-width:1.5;
+  stroke-linecap:round; stroke-linejoin:round; fill:none;
+}
+.crest-toggle[aria-expanded=true] .crest-touch-caption svg { transform:rotate(180deg); }
+.astral-nucleus > .sovereign-emblem + .crest-label { --crest-caption-clearance:11px; }
+@media (forced-colors:active) {
   .astral-nucleus .crest-touch-caption { color:ButtonText; background:ButtonFace; border-color:ButtonText; }
 }
 

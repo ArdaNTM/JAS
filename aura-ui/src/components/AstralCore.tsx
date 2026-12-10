@@ -541,7 +541,7 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
         </p>}
         {!docked && <div className="crest-links" ref={disclosure} id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : surface === "appearance" ? "Amblem görünümü ayarları" : "AURA kısayolları"}>
           {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={() => returnToLinks("guide")} backRef={focusBackButton} />
-          : surface === "appearance" ? <AstralAppearancePanel selected={appearance} shape={shape} motion={motion} systemReduced={osReducesMotion} forcedColors={systemColors} sessionFixed={calm} onApply={applyAppearance} onBack={() => returnToLinks("appearance")} backRef={focusBackButton} />
+          : surface === "appearance" ? <AstralAppearancePanel selected={appearance} shape={shape} motion={motion} systemReduced={osReducesMotion} forcedColors={systemColors} sessionFixed={calm} liveMode={presence.mode} onApply={applyAppearance} onBack={() => returnToLinks("appearance")} backRef={focusBackButton} />
           : linksOpen && <>
           <div className="crest-shortcut-first">
             <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(toggle.current); }}>Yazı alanına git</button>
