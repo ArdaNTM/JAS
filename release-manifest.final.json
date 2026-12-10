@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T04:11:17.605044+00:00",
-  "git_commit": "679f9c1e8ef29088244959eb6f3997ab4f401a0e",
+  "generated_at": "2026-12-10T04:37:27.406481+00:00",
+  "git_commit": "ecd713008b87717267d2a7b6bc433aa01c54974b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:874d4a504d89a306955eb3be385b6e0e4cabcb1ac90409f9b896599dbf41569d",
+  "release_digest": "sha256:f2513c3368e8882c2b8a42474c6a45d363ebfca5aaeb90d0ebd1de961bf2c0ae",
   "file_count": 1278,
   "files": [
     {
@@ -122,7 +122,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-astral-quiet-capture.mjs",
-      "sha256": "bceb6adc5c79da879125a7ea80aca29b5fa0bd4cc7fd50cdf114eea55ccc6a13"
+      "sha256": "deac5f6404ae7363796f2514f13d0640c2fd11fd5669a01202467523d47fa14a"
     },
     {
       "path": "aura-ui/scripts/verify-astral-quiet-short-window.mjs",
@@ -434,7 +434,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralHomeUtility.tsx",
-      "sha256": "52115e4fe82923cd293cbf274f539e74128427df0554e6c3ba43651b619fe553"
+      "sha256": "477f520a1c37092a6954d74443537690584c1d8456548e6f61df7e1196aadbaf"
     },
     {
       "path": "aura-ui/src/components/AstralHorizonFace.tsx",

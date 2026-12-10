@@ -4,10 +4,11 @@ if (origin.protocol!=="http:"||origin.hostname!=="127.0.0.1") throw Error("Run o
 const { chromium }=await import(process.env.AURA_BROWSER_MODULE||"playwright-core");
 const runtime=process.env.AURA_TEST_CHROMIUM_MODULE?(await import(process.env.AURA_TEST_CHROMIUM_MODULE)).default:null;
 
+const focusedPrivacy = process.argv.includes("--focused-privacy-fallback");
 const crestPrivacy = process.argv.includes("--crest-privacy-lanes");
-const privacyLanes = crestPrivacy || process.argv.includes("--privacy-lanes-only") || process.argv.includes("--baseline-privacy-lanes");
+const privacyLanes = focusedPrivacy || crestPrivacy || process.argv.includes("--privacy-lanes-only") || process.argv.includes("--baseline-privacy-lanes");
 const baselinePrivacy = process.argv.includes("--baseline-privacy-lanes");
-const cases = privacyLanes ? [[2048,290,true],[1920,300,true],[1280,270,true],[390,300,true]]
+const cases = focusedPrivacy ? [[390,300,true]] : privacyLanes ? [[2048,290,true],[1920,300,true],[1280,270,true],[390,300,true]]
   : [[1280,800,false],[390,760,true],[320,460,true],[568,320,false]].filter(([value])=>!process.argv[2]||value===Number(process.argv[2]));
 const restricted = new Set(["--disable-web-security","--disable-site-isolation-trials","--allow-running-insecure-content","--single-process"]);
 for (const [width,height,touch] of cases) {
@@ -88,11 +89,23 @@ for (const [width,height,touch] of cases) {
       await act(close);
       assert.deepEqual(await checks(),[1,0]);
       const cdp=await page.context().newCDPSession(page);
-      await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:3.75});
       const opener=crestPrivacy?crest:utility;
-      await opener.focus();
-      await opener.evaluate(node=>node.scrollIntoView({block:"start",inline:"center",behavior:"instant"}));
-      await page.keyboard.press("Enter");
+      if (focusedPrivacy) {
+        await opener.focus();
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Tab");
+        const entry=group.getByRole("button",{name:"Sesli sohbet",exact:true});
+        assert.equal(await entry.evaluate(node=>document.activeElement===node),true);
+        assert.equal(await group.isVisible(),true);
+        // Keep focus on the actual menu action across native pinch zoom.
+        // Do not programmatically scroll/focus after the zoom.
+        await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:3.75});
+      } else {
+        await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:3.75});
+        await opener.focus();
+        await opener.evaluate(node=>node.scrollIntoView({block:"start",inline:"center",behavior:"instant"}));
+        await page.keyboard.press("Enter");
+      }
       const sample=()=>page.evaluate(crestMode=>{
         const v=visualViewport, box=document.querySelector(crestMode?".crest-links":".astral-home-utility");
         const stop=document.querySelector(".astral-capture-stop");
@@ -122,11 +135,23 @@ for (const [width,height,touch] of cases) {
           assert.ok((await opener.getAttribute("aria-describedby")).split(" ").includes(await note.getAttribute("id")));
           assert.equal(await opener.getAttribute("aria-expanded"),"false");
         }
-        await stop.focus();
+        if (focusedPrivacy) {
+          const active=await stop.evaluate(node=>document.activeElement===node);
+          assert.equal(active,true,"after the focused menu is removed at zoom, keyboard can reach the visible sole Stop");
+          assert.equal(small.stopCount,1);
+          assert.deepEqual(await checks(),[1,0],"focus must not stop or restart capture");
+        } else await stop.focus();
         await page.keyboard.press("Enter");
         await page.waitForFunction(()=>window.mock.releases===1);
         assert.equal(await mic.count(),0);
         assert.equal(await text.isVisible(),false);
+        if (focusedPrivacy) {
+          assert.deepEqual(await checks(),[1,1]);
+          assert.deepEqual(errors,[]);
+          assert.deepEqual(external,[]);
+          assert.deepEqual(posts,[]);
+          console.log("PASS 390: zoom dismisses focused menu and transfers focus to visible sole Stop without panning or activating it");
+        }
         if (!baselinePrivacy) console.log("PASS 390: no usable settings lane; one reachable Stop releases one synthetic track");
         continue;
       }

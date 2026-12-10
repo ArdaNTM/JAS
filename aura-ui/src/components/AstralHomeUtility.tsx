@@ -37,17 +37,29 @@ export default function AstralHomeUtility({children}:{children:(choose:(action:A
     const align=()=>{
       const site=anchor.getBoundingClientRect();
       const visualLeft=viewport?.offsetLeft??0, visualTop=viewport?.offsetTop??0;
-      const privacy=header?.querySelector(".astral-capture-stop");
+      const privacy=header?.querySelector<HTMLButtonElement>(".astral-capture-stop");
+      const frame={left:visualLeft, top:visualTop, right:visualLeft+(viewport?.width??window.innerWidth),
+        bottom:visualTop+(viewport?.height??window.innerHeight)};
+      const trigger=target.getBoundingClientRect();
+      const privacyBounds=privacy?.getBoundingClientRect();
       const next=positionAstralUtility({
-        viewport:{left:visualLeft, top:visualTop, right:visualLeft+(viewport?.width??window.innerWidth),
-          bottom:visualTop+(viewport?.height??window.innerHeight)},
-        trigger:target.getBoundingClientRect(), crest:crest?.getBoundingClientRect(),
-        privacy:privacy?.getBoundingClientRect(),
+        viewport:frame, trigger, crest:crest?.getBoundingClientRect(), privacy:privacyBounds,
       });
       if (next.height < 1) {
-        // At extreme zoom the privacy control can consume the whole
-        // available lane. Close the menu rather than cover the real stop.
-        if (body.contains(document.activeElement)) target.focus({preventScroll:true});
+        // At extreme zoom there may be room for Stop, but not for both Stop
+        // and the tools trigger. Keep keyboard focus usable without panning
+        // the live privacy control out of the viewport.
+        if (body.contains(document.activeElement) || document.activeElement===target) {
+          const centerVisible=(rect:DOMRect)=>{
+            const x=(rect.left+rect.right)/2, y=(rect.top+rect.bottom)/2;
+            return x>frame.left && x<frame.right && y>frame.top && y<frame.bottom;
+          };
+          if (!centerVisible(trigger) && privacyBounds && centerVisible(privacyBounds) && privacy && !privacy.disabled) {
+            privacy.focus({preventScroll:true});
+          } else if (document.activeElement!==target) {
+            target.focus({preventScroll:true});
+          }
+        }
         setUnavailable(true);
         setOpen(false);
         return;
