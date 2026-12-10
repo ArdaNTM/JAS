@@ -19,6 +19,9 @@ const MAX_CAPTURE=320_000;
 const ownTest="tests/browser/";
 const ownScripts="scripts/";
 const checks = [
+  { id:"yazi-ayri-taslak-isaretleri", path:ownScripts+"verify-astral-writer-mode-drafts.mjs",
+    expects:/PASS 1280: distinct draft badges and scoped keyboard modes/,
+    fact:"Sohbet ve 3B taslakları ayrı işaretlenir; klavye kip değişimi metne, gönderime veya mikrofona dokunmaz." },
   { id:"yanit-zinciri", path:ownTest+"verified-voice-core.mjs", expects:/PASS Chromium → Vite → Core/,
     fact:"Yerel Core, model uç zamanlaması ve ilk güvenli sesin tutulmaması." },
   { id:"yaniti-yerelde-yinele", path:ownTest+"verified-acoustic-answer-replay.mjs",

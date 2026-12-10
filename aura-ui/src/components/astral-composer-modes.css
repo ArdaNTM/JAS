@@ -1,0 +1,20 @@
+.astral-writer-modes {
+  align-items: baseline;
+}
+
+.astral-writer-draft-marker {
+  display: inline-block;
+  margin-inline-start: .45em;
+  padding: 0 .4em;
+  border: 1px solid currentColor;
+  border-radius: .4em;
+  font-size: .73em;
+  line-height: 1.4;
+}
+
+@media (forced-colors: active) {
+  .astral-writer-draft-marker {
+    color: ButtonText;
+    border-color: ButtonText;
+  }
+}

@@ -6,6 +6,7 @@ import { inspectToyArmBrief, parseToyArmPitch, parseToyArmChoice, resolveToyArmC
 import { ToyArmClarification } from "./components/ToyArmClarification";
 import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeReliefBrief";
 import AstralCore from "./components/AstralCore";
+import AstralComposerModes from "./components/AstralComposerModes";
 import AstralCaptureStop from "./components/AstralCaptureStop";
 import AstralAtmosphere from "./components/AstralAtmosphere";
 import AstralHomeUtility from "./components/AstralHomeUtility";
@@ -1811,12 +1812,8 @@ export default function App() {
             <h2>Yazı paneli</h2>
             <button type="button" ref={composerCloseRef} className="astral-pill" onClick={() => closeComposer()}>Yazıyı gizle</button>
           </div>
-        <div className="astral-chips" role="group" aria-label="AURA ile ne yapmak istiyorsun?">
-          <button type="button" className="astral-pill" aria-pressed={composerMode === "chat"}
-            onClick={() => setComposerMode("chat")}>Sohbet</button>
-          <button type="button" className="astral-pill" aria-pressed={composerMode === "task"}
-            onClick={() => setComposerMode("task")}>Görev / 3B</button>
-        </div>
+        <AstralComposerModes mode={composerMode} onSelect={setComposerMode}
+          pending={{chat:Boolean(chatDraft.trim()),task:Boolean(command.trim())}} />
         <form className="astral-command" onSubmit={handleSubmit}>
           {/* Keep both editors mounted: replacing one textarea's controlled
               value on mode changes clears the browser's undo transaction. */}
