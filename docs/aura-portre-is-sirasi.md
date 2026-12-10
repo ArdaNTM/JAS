@@ -78,8 +78,12 @@ Her işin Gateway incelemesi ayrı kalır. Karakter değiştirince önceki
 karakterin ekrandaki yetkisi taşınmaz. Aynı tam seçim için önceki
 inceleme kimliğini elle bağlayabilirsin; bu, yeni bir izin vermez.
 Yerel üretici çalışmaya başladıysa ekrandan çıkmak onu durdurmayabilir.
-Üretim yanıtı kaybolduysa yeni üretim yerine eski kesin incelemenin
-makbuzunu doğrula.
+Üretim yanıtı kaybolduysa aynı ekrandaki **Bu üretimin sonucunu yeniden
+doğrula** düğmesi kesin incelemenin durumunu okur. Tek kullanımlık onay
+tüketildiyse var olan makbuzu denetler. Üretimi yeniden çalıştırmaz veya
+yeni onay istemez. Makbuz hazır değilse aynı doğrulamayı daha sonra
+tekrarlayabilirsin. Ekranı daha önce kapattıysan aynı inceleme kimliğini
+elle bağla ve mevcut makbuzu doğrula.
 
 İş sırası başka klasöre taşındığında:
 

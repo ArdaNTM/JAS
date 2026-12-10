@@ -64,6 +64,7 @@ function ProductionEditor(props:Props|FixedProps){
   const [approvalState,setApprovalState]=useState<ExactPortraitApprovalStatus|null>(null);
   const [proof,setProof]=useState<PortraitProductionProof|null>(null);
   const [restoredProof,setRestoredProof]=useState(false);
+  const [uncertainProduction,setUncertainProduction]=useState(false);
   const [intent,setIntent]=useState(false);
   const revision=useRef(0);
   const ongoing=useRef<AbortController|null>(null);
@@ -73,7 +74,7 @@ function ProductionEditor(props:Props|FixedProps){
     revision.current++;
     ongoing.current?.abort();
     ongoing.current=null;
-    setBusy("");setError("");setSelection(fixed??null);setReview(null);setPriorId("");setApprovalState(null);setProof(null);setRestoredProof(false);setIntent(false);
+    setBusy("");setError("");setSelection(fixed??null);setReview(null);setPriorId("");setApprovalState(null);setProof(null);setRestoredProof(false);setUncertainProduction(false);setIntent(false);
   }
 
   useEffect(()=>()=>{revision.current++;ongoing.current?.abort();},[]);
@@ -91,11 +92,12 @@ function ProductionEditor(props:Props|FixedProps){
     finally{if(version===revision.current)setBusy("");}
   }
 
-  async function act(phase:"review"|"reattach"|"status"|"produce"|"receipt"){
+  async function act(phase:"review"|"reattach"|"status"|"produce"|"receipt"|"recover"){
     const input=selection, approved=review;
     if(!input||busy||proof||((phase==="review"||phase==="reattach")&&review)
       ||(phase==="reattach"&&!validPortraitApprovalId(priorId))||(phase==="status"&&!approved)
       ||(phase==="receipt"&&(!approved||approvalState!=="kullanildi"))
+      ||(phase==="recover"&&(!approved||!uncertainProduction))
       ||(phase==="produce"&&(!approved||!intent||approvalState!=="onayli")))return;
     ongoing.current?.abort();
     const controller=new AbortController();
@@ -103,7 +105,7 @@ function ProductionEditor(props:Props|FixedProps){
     const version=++revision.current;
     setError("");
     setBusy(phase==="review"?"Yerel inceleme isteniyor…":(phase==="status"||phase==="reattach")?"Bu kesin yerel onay kontrol ediliyor…"
-      :phase==="receipt"?"Yayımlanmış yerel paket yeniden doğrulanıyor…":"Yerel paketi üretmeye çalışıyor…");
+      :phase==="recover"?"Bu kesin üretimin sonucu yeniden inceleniyor…":phase==="receipt"?"Yayımlanmış yerel paket yeniden doğrulanıyor…":"Yerel paketi üretmeye çalışıyor…");
     setIntent(false);
     if(phase!=="review"&&phase!=="receipt")setApprovalState(null);
     try{
@@ -120,11 +122,23 @@ function ProductionEditor(props:Props|FixedProps){
         }
       }else if(phase==="status"&&approved){
         const current=await readPortraitProductionReview(approved,controller.signal);
-        if(version===revision.current)setApprovalState(current);
-      }else if(phase==="receipt"&&approved){
+        if(version===revision.current){
+          setApprovalState(current);
+          if(current!=="kullanildi")setUncertainProduction(false);
+        }
+      }else if((phase==="receipt"||phase==="recover")&&approved){
+        if(phase==="recover"){
+          const current=await readPortraitProductionReview(approved,controller.signal);
+          if(version!==revision.current)return;
+          setApprovalState(current);
+          if(current!=="kullanildi"){
+            setUncertainProduction(false);
+            return;
+          }
+        }
         const completed=await readCompletedPortraitProduction(approved,controller.signal);
         if(version===revision.current){
-          setRestoredProof(true);setProof(completed);
+          setUncertainProduction(false);setRestoredProof(true);setProof(completed);
           if("fixed" in props)props.onProof(input,completed);
         }
       }else if(phase==="produce"&&approved){
@@ -134,7 +148,12 @@ function ProductionEditor(props:Props|FixedProps){
           if("fixed" in props)props.onProof(input,completed);
         }
       }
-    }catch(reason){if(version===revision.current)setError(failure(reason));}
+    }catch(reason){
+      if(version===revision.current){
+        if(phase==="produce")setUncertainProduction(true);
+        setError(failure(reason));
+      }
+    }
     finally{if(version===revision.current){setBusy("");ongoing.current=null;}}
   }
 
@@ -215,8 +234,13 @@ function ProductionEditor(props:Props|FixedProps){
         </label>
         <button type="button" className="astral-pill" disabled={Boolean(busy)||!intent||approvalState!=="onayli"}
           onClick={()=>void act("produce")}>Onaylı yerel üretimi dene</button>
-        {approvalState==="kullanildi"&&<button type="button" className="astral-pill" disabled={Boolean(busy)}
+        {approvalState==="kullanildi"&&!uncertainProduction&&<button type="button" className="astral-pill" disabled={Boolean(busy)}
           onClick={()=>void act("receipt")}>Var olan yerel makbuzu doğrula</button>}
+        {uncertainProduction&&<div role="group" aria-label="Yanıtı alınamayan üretim">
+          <p>Üretimin son yanıtı doğrulanamadı. İş tamamlanmış olabilir; aynı işi yeniden başlatmadan sonucunu kontrol edebilirsin.</p>
+          <button type="button" className="astral-pill" disabled={Boolean(busy)}
+            onClick={()=>void act("recover")}>Bu üretimin sonucunu yeniden doğrula</button>
+        </div>}
         <p>Üretim başladıktan sonra ekranı kapatmak işi durdurmayabilir. Yanıt kaybolduysa aynı incelemeyi bağla ve makbuzu doğrula; üretim tekrar başlatılmaz.</p>
       </>}
       <button type="button" className="astral-pill" disabled={Boolean(busy)}
