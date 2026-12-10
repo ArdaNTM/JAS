@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T23:43:13.653772+00:00",
-  "git_commit": "9376bbe6988930d6455cb6830df749e06868faf9",
+  "generated_at": "2026-12-10T00:21:27.411840+00:00",
+  "git_commit": "9431b6943557c504504e42cd1802bba95f9b6048",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ae7effa39cff9d1bf37ef17d0abf67a4334867ca268c610c499cbb88646c99a0",
-  "file_count": 1249,
+  "release_digest": "sha256:077b45d3c6342be6e1c629760ce9c0a66a68297653b1e2d7a646106055103e80",
+  "file_count": 1258,
   "files": [
     {
       "path": ".gitattributes",
@@ -2461,6 +2461,10 @@
       "sha256": "9b8aaf764647711d581364db72127cef7bfc27132f99f5bfc36fd376786df757"
     },
     {
+      "path": "core/scripts/derive_story_actor_oral_glb.py",
+      "sha256": "e8e5dc440bda659f6865aa98fac4f36ce2bbdafcc51d9029d44a9a50a883f74d"
+    },
+    {
       "path": "core/scripts/enroll_local_owner.py",
       "sha256": "c180b4c50ea8cc0aa1a32523fc7ff7663a49abfab19ad5d1752cd1b585823e10"
     },
@@ -2469,8 +2473,12 @@
       "sha256": "de2f86a2e43a3800e5f2655d4b6ba6b0825bf99fcadd6541239e054a52a02e82"
     },
     {
+      "path": "core/scripts/fit_derin_oral_refinement.py",
+      "sha256": "fa05a4a68d81919a2a063e41e5e5be922a73d493f0b68079c74737156d60f7ab"
+    },
+    {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "8d40dd5ae09ac2eecaf6b2eb5e985520f43239c86afa9b56e10b740fa92fa6ca"
+      "sha256": "abd3dd545a7119a7800b9cbbb9927693943c6f5aa33bacea1c4bc49310a63a1d"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2547,6 +2555,14 @@
     {
       "path": "core/scripts/story_actor_hair_revision_evidence.py",
       "sha256": "c2430145a2b5105b8c276033ce075fbe07763550413d044be865de5933847f84"
+    },
+    {
+      "path": "core/scripts/story_actor_oral_revision_evidence.py",
+      "sha256": "195899342b982eec9a5649084668709923c243a7c4ba27fc8ae000f952d1fe2a"
+    },
+    {
+      "path": "core/scripts/story_actor_pose_continuity.py",
+      "sha256": "6ffabf727135507b2f91fb3f945c4c12e3c238d9bc2a795c19eae1521dcb1039"
     },
     {
       "path": "core/scripts/story_actor_recipe_preflight.py",
@@ -3007,6 +3023,14 @@
     {
       "path": "core/scripts/verify_physical_hardware.py",
       "sha256": "aac1f21d7e1170f521cb87ef0d8b541c3ca878083c2a4d1e126eb0c18e53dc5f"
+    },
+    {
+      "path": "core/scripts/verify_story_actor_oral_blender.py",
+      "sha256": "9a42baa872c17b234ad31787636f86a524d0218b7625ae3923017af2c0bce2f9"
+    },
+    {
+      "path": "core/scripts/verify_story_actor_oral_continuity_blender.py",
+      "sha256": "d0158f0d1b1a9e4b7b4697ed93e1f67c972359f80dfb6b656287742f44e377e6"
     },
     {
       "path": "core/src/aura_core/__init__.py",
@@ -4729,6 +4753,14 @@
       "sha256": "730eebcdb9c2e6c9ba992d4b301bac560b8502e291bdc5f7d509c6335a0a307a"
     },
     {
+      "path": "core/tests/test_story_actor_oral_revision_evidence.py",
+      "sha256": "acc3f02db6bfeabeb810089afe63935a51d511cdf28125ecf7889da0ea3e1028"
+    },
+    {
+      "path": "core/tests/test_story_actor_pose_continuity.py",
+      "sha256": "1602a00fd4c3f38e7d92f954ccaefcef1130e121c7c749646ad2abffebc31718"
+    },
+    {
       "path": "core/tests/test_story_actor_recipe_preflight.py",
       "sha256": "f5137a176f883e8025138b08629df8b5096301d65a37e75bd82dfee04c6105bf"
     },
@@ -4779,6 +4811,10 @@
     {
       "path": "core/tests/test_voice_transcription_api.py",
       "sha256": "606f157eaf95bf71b9fe5a13c664790fd1b34173223a198fc4b4e24a14fccf38"
+    },
+    {
+      "path": "core/tests/verify_story_actor_oral_godot.gd",
+      "sha256": "80d92fd8ee1c19a0505c9b4f9cf6ccdc86c85164aaeabd13c91aa5f91ed5aba8"
     },
     {
       "path": "core/tests/verify_story_actor_recipe_native.py",
