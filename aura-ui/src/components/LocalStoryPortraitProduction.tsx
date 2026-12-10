@@ -71,7 +71,8 @@ function ProductionEditor(props:Props|FixedProps){
   const digestPanel=useRef<HTMLElement|null>(null);
   const selectionPanel=useRef<HTMLElement|null>(null);
   const reviewPanel=useRef<HTMLElement|null>(null);
-  const pendingFocus=useRef<{trigger:HTMLButtonElement;panel:"selection"|"review"|"proof"}|null>(null);
+  const reviewTrigger=useRef<HTMLButtonElement|null>(null);
+  const pendingFocus=useRef<{trigger:HTMLButtonElement;panel:"selection"|"review"|"proof"|"reviewTrigger"}|null>(null);
 
   function invalidate(){
     pendingFocus.current=null;
@@ -86,7 +87,8 @@ function ProductionEditor(props:Props|FixedProps){
   useEffect(()=>{
     const next=pendingFocus.current;
     if(!next)return;
-    const target=next.panel==="selection"?selectionPanel.current:next.panel==="review"?reviewPanel.current:digestPanel.current;
+    const target=next.panel==="selection"?selectionPanel.current:next.panel==="review"?reviewPanel.current:
+      next.panel==="reviewTrigger"?reviewTrigger.current:digestPanel.current;
     if(!target)return;
     pendingFocus.current=null;
     // Chromium can discard focus when the trigger is disabled or removed.
@@ -182,6 +184,14 @@ function ProductionEditor(props:Props|FixedProps){
     finally{if(version===revision.current){setBusy("");ongoing.current=null;}}
   }
 
+  function clearExpiredReview(trigger:HTMLButtonElement){
+    if(busy||proof||!selection||!review||approvalState!=="suresi_doldu"||uncertainProduction)return;
+    // Keep only the exact staged input. Never turn expiry into a new request
+    // or carry a previous decision or production intent to the next review.
+    pendingFocus.current=document.activeElement===trigger?{trigger,panel:"reviewTrigger"}:null;
+    setReview(null);setApprovalState(null);setPriorId("");setIntent(false);setError("");
+  }
+
   function editOptions() {
     invalidate();
     // The enabled control is available on the following paint; never leave
@@ -234,7 +244,7 @@ function ProductionEditor(props:Props|FixedProps){
         <button type="button" className="astral-pill" disabled={Boolean(busy)}
           onClick={editOptions}>Üretim ayrıntılarını değiştir</button>}
       {!review&&<>
-        <button type="button" className="astral-pill" disabled={Boolean(busy)}
+        <button ref={reviewTrigger} type="button" className="astral-pill" disabled={Boolean(busy)}
           onClick={event=>void act("review",event.currentTarget)}>Ayrı yetkili inceleme iste</button>
         <label className="aura-stage-field">Önceki yerel inceleme kimliği
           <input type="text" autoComplete="off" maxLength={64} value={priorId} disabled={Boolean(busy)}
@@ -253,6 +263,9 @@ function ProductionEditor(props:Props|FixedProps){
         <button type="button" className="astral-pill" disabled={Boolean(busy)}
           onClick={()=>void act("status")}>Bu incelemenin durumunu kontrol et</button>
         {approvalState&&<p role="status">{approvalDetails[approvalState]}</p>}
+        {approvalState==="suresi_doldu"&&!uncertainProduction&&
+          <button type="button" className="astral-pill" disabled={Boolean(busy)}
+            onClick={event=>clearExpiredReview(event.currentTarget)}>Süresi dolan incelemeyi bırak, seçimi koru</button>}
         <label><input type="checkbox" checked={intent} disabled={Boolean(busy)||approvalState!=="onayli"}
           onChange={event=>setIntent(event.currentTarget.checked)} />
           Onaylı bu seçimi yerelde üret

@@ -26,6 +26,19 @@ async def run():
         output,app,store=_http_system(temp,decision=AuthorizationDecision.REQUIRE_APPROVAL,binary=blender)
         app.state.http_bearer_token=token
         app.state.kernel.state="running"
+        if os.environ.get("AURA_TEST_EXPIRE_FIRST_PORTRAIT_REVIEW") == "1":
+            create = store.create
+            first = True
+
+            def create_short_first_review(**kwargs):
+                nonlocal first
+                if first:
+                    first = False
+                    kwargs["ttl_seconds"] = 0.01
+                return create(**kwargs)
+
+            store.create = create_short_first_review
+
         sample=_source()
         alternate=_source(actor="ipek")
         spawns=[]
