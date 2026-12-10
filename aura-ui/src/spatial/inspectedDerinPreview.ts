@@ -72,3 +72,20 @@ export function permitEmbeddedDerinImage(url: string, origin: string) {
   }
   return parsed.href;
 }
+
+export type FramingPoint = readonly [number,number,number];
+
+/** Distance at which every rotated bounding corner lies inside the safe
+ * viewport inset. Coordinates are already in the camera basis: horizontal,
+ * vertical, and toward-camera depth. This uses the actual drawer aspect. */
+export function derinFullFrameDistance(corners: readonly FramingPoint[], aspect: number, fovDegrees=26) {
+  const valid=Number.isFinite(aspect)&&aspect>0?Math.min(3,Math.max(.05,aspect)):1;
+  const vertical=Math.tan(fovDegrees*Math.PI/360)*.88;
+  const horizontal=vertical*valid;
+  let distance=.20;
+  for(const [x,y,z] of corners){
+    if(![x,y,z].every(Number.isFinite))throw Error("Karakter kadrajı ölçülemedi.");
+    distance=Math.max(distance,z+Math.max(Math.abs(x)/horizontal, Math.abs(y)/vertical)+.025);
+  }
+  return distance;
+}

@@ -1,5 +1,5 @@
 import type * as Three from "three";
-import { derinView, DERIN_PREVIEW_ASSET, NEUTRAL_DERIN_VIEW, permitEmbeddedDerinImage,
+import { derinFullFrameDistance, derinView, DERIN_PREVIEW_ASSET, NEUTRAL_DERIN_VIEW, permitEmbeddedDerinImage,
   previewCanvasDimensions, readDerinPreview, type DerinView } from "./inspectedDerinPreview";
 import type { CharacterArtifactReceipt, CharacterArtifactReview } from "./singleCharacterArtifactReview";
 
@@ -100,6 +100,8 @@ export async function startInspectedDerinPreview(host: HTMLDivElement, file: Fil
     catch { throw Error("Bu cihazda 3B görünüm açılamadı."); }
     renderer.toneMapping=three.ACESFilmicToneMapping;
     const camera=new three.PerspectiveCamera(26,1,.03,10);
+    const offsets=[box.min.x,box.max.x].flatMap(x=>[box.min.y,box.max.y].flatMap(y=>
+      [box.min.z,box.max.z].map(z=>new three.Vector3(x-center.x,y-center.y,z-center.z))));
     const canvas=renderer.domElement;
     canvas.setAttribute("role","img");
     canvas.setAttribute("aria-label","Derin’in yerel, etkileşimli 3B görünümü");
@@ -128,11 +130,23 @@ export async function startInspectedDerinPreview(host: HTMLDivElement, file: Fil
     function draw() {
       if (!visible()) return;
       const full=view.frame==="govde";
-      const r=height*(full?1.55:.50);
       const yaw=view.rotation*Math.PI/180;
-      const target=box.min.y+height*(full?.52:.891);
-      camera.position.set(center.x+Math.sin(yaw)*r,target+height*(full?.085:.047),Math.cos(yaw)*r+center.z);
-      camera.lookAt(center.x,target,full?center.z:center.z+.055);
+      if(full){
+        const depth=new three.Vector3(Math.sin(yaw),.065,Math.cos(yaw)).normalize();
+        const right=new three.Vector3(0,1,0).cross(depth).normalize();
+        const up=new three.Vector3().crossVectors(depth,right);
+        const r=derinFullFrameDistance(offsets.map(p=>[p.dot(right),p.dot(up),p.dot(depth)]),camera.aspect);
+        camera.far=Math.max(10,r+height*4);
+        camera.updateProjectionMatrix();
+        camera.position.copy(center).addScaledVector(depth,r);
+        camera.lookAt(center);
+      }else{
+        if(camera.far!==10){camera.far=10;camera.updateProjectionMatrix();}
+        const r=height*.50;
+        const target=box.min.y+height*.891;
+        camera.position.set(center.x+Math.sin(yaw)*r,target+height*.047,Math.cos(yaw)*r+center.z);
+        camera.lookAt(center.x,target,center.z+.055);
+      }
       renderer.render(stage,camera);
     }
     function resize() {
