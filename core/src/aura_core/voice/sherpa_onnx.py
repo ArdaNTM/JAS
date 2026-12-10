@@ -151,6 +151,7 @@ class SherpaOnnxRecognizer:
         self._native_lock = threading.Lock()
         self._kws = None
         self._asr = None
+        self._validated_empty_asr = None
         self._sessions: dict[str, dict] = {}
 
     def _armed_at(self, session_id: str, now: float) -> bool:
@@ -184,9 +185,8 @@ class SherpaOnnxRecognizer:
         )
 
         # Commit both handles only after model and per-stream option checks pass.
-        if self._config.turkish:
-            self._select_language(asr.create_stream())
-        self._kws, self._asr = kws, asr
+        validated = self._select_language(asr.create_stream()) if c.turkish else None
+        self._kws, self._asr, self._validated_empty_asr = kws, asr, validated
 
     def _select_language(self, stream):
         if self._config.turkish:
@@ -198,6 +198,16 @@ class SherpaOnnxRecognizer:
 
     def _new_asr_stream(self):
         return self._select_language(self._asr.create_stream())
+
+    def _stream_for_wake(self):
+        # The Turkish runtime validation already built this pristine stream.
+        # It is one-use and engine-local. In particular it never becomes a
+        # reusable pool of streams that may have consumed PCM.
+        stream = self._validated_empty_asr
+        if stream is None:
+            return self._new_asr_stream()
+        self._validated_empty_asr = None
+        return stream
 
     def _serialize(self, operation, *args):
         # Cancelling an asyncio waiter cannot stop an in-progress native call.
@@ -245,8 +255,10 @@ class SherpaOnnxRecognizer:
             keyword = self._result_text(self._kws.get_result(kws_stream), "keyword")
             exact_wake = " ".join(keyword.replace("_", " ").casefold().split()) == "hey aura"
             if keyword and (not self._config.turkish or exact_wake):
+                # If allocation/locale selection fails on a later wake,
+                # leave the session unarmed rather than pointing at None.
+                state["asr_stream"] = self._stream_for_wake()
                 state["wake"] = True
-                state["asr_stream"] = self._new_asr_stream()
                 wake_detected = True
                 # Never replay wake-word samples as a command: avoids ASR echo.
         else:
@@ -267,9 +279,16 @@ class SherpaOnnxRecognizer:
             state["armed_until"] = time.monotonic() + 10
         if end:
             if state["wake"] and not transcript and time.monotonic() < state.get("armed_until", 0):
-                # Wake-only utterance: retain authorization-free listening for a
-                # bounded time, but use a fresh ASR stream for the next phrase.
-                state["asr_stream"] = self._new_asr_stream()
+                # A wake found on this very end frame never entered ASR at
+                # all; its initialized stream is still pristine. A later
+                # end flushed the active stream, even with no PCM, and must
+                # replace it before listening for the next phrase.
+                if not wake_detected:
+                    # Do not keep an armed state pointing at a finalized
+                    # native stream if the replacement cannot be prepared.
+                    self._sessions.pop(session_id, None)
+                    state["asr_stream"] = self._new_asr_stream()
+                    self._sessions[session_id] = state
             else:
                 self._sessions.pop(session_id, None)
         return {"wake_detected": wake_detected, "transcript": transcript,

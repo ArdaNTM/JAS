@@ -64,3 +64,16 @@ Otomatik deneme, gerçek loopback Core ve sağlayıcı protokolü ile yalnızca 
 boş hazırlık ve gerçek cevap sırasını ölçer. 12 GB sunucunun gerçek Türkçe
 yanıt süresi veya bellek kullanımı bundan çıkarılmaz. Soğuk ve uzun aradan
 sonraki ilk yanıtı bu ayar kapalı/açık olarak aynı modellerle ayrıca ölç.
+
+## İlk “Hey AURA” için tekrarlanan Türkçe akış kurulumu
+
+Türkçe Sherpa profili açılırken yerel çalışma zamanı ve dil seçimi için
+oluşturulan boş tanıma akışı, tanınan ilk kesin “Hey AURA” hitabında tek
+sefer kullanılır. Hitaptan önceki ses ve hitap paketinin kendisi bu akışa
+verilmez. Akış ses işledikten sonra yeniden kullanılmaz. Sonlandırılmış
+boş akışın yenilenmesi başarısız olursa o tur dinlemede kalmaz.
+
+Yerel Core HTTP testinde ikinci kurulum bilerek bekletildi. İlk hitap,
+konuşmanın bitişi aynı pakette gelse de bu ikinci kurulumu beklemedi.
+Test tanıma sağlayıcısı taklittir; fiziksel ses gecikmesi, donanım kazancı
+veya bir saniyelik Türkçe yanıt doğrulaması değildir.
