@@ -350,7 +350,7 @@ export function useFullDuplexAura(
         },
       });
     }
-    const reportFailedAcknowledgement = () => {
+    const reportUnscheduledClipFailure = () => {
       // Only a negotiated, current clip which never advanced to browser
       // scheduling may retire the first reply's still-open model stream.
       // A late HTTP failure cannot invalidate audio that already started.
@@ -375,7 +375,7 @@ export function useFullDuplexAura(
         if (result?.speech_request_id !== requestId || (earlyAdvance && result.session_id !== id)) {
           revoke();
           delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
-          reportFailedAcknowledgement();
+          reportUnscheduledClipFailure();
           if (isCurrent() && !advanced) {
             setMessage("Yerel sunucu ses isteği kimliğini doğrulamadı. Güvenli oynatma için aynı sürümdeki AURA Çekirdeğini kullan.");
           }
@@ -385,12 +385,17 @@ export function useFullDuplexAura(
         revoke();
         delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
         if (!isCurrent() || advanced || clipFailure?.signal.aborted) return false;
-        reportFailedAcknowledgement();
+        reportUnscheduledClipFailure();
         throw error;
       }
       if (!isCurrent() || revoked) return false;
       acknowledged = true;
-      delivery.current.acknowledge(requestId, revoke);
+      delivery.current.acknowledge(requestId, () => {
+        // A missing event has reached its existing delivery deadline.
+        // Fence the late ticket before retiring any still-open first reply.
+        revoke();
+        reportUnscheduledClipFailure();
+      });
       replyContextClaims.current.acknowledge(requestId);
       onAcknowledged?.();
       return true;

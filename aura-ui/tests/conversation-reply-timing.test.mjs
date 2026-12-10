@@ -133,7 +133,7 @@ test("live conversation and current session fence the existing one-request strea
   assert.match(voice, /if \(!id \|\| !text.trim\(\) \|\| \(expectedSessionId && id !== expectedSessionId\)\) return false/);
   assert.match(voice, /const result = await awaitLocalReplyAcknowledgement\([\s\S]*?const dispatch = postJson<[^>]*>\("\/api\/speech\/sessions\/speak"[\s\S]*?onDispatch\?\.\(\);\s*return dispatch;/);
   assert.match(voice, /const isCurrent = \(\) => sessionIdRef\.current === id && playbackEpoch\.current === generation/);
-  assert.match(voice, /if \(!isCurrent\(\) \|\| revoked\) return false;\s*acknowledged = true;\s*delivery\.current\.acknowledge\(requestId, revoke\);\s*replyContextClaims\.current\.acknowledge\(requestId\);\s*onAcknowledged\?\.\(\)/);
+  assert.match(voice, /if \(!isCurrent\(\) \|\| revoked\) return false;\s*acknowledged = true;\s*delivery\.current\.acknowledge\(requestId, \(\) => \{\s*(?:\/\/[^\n]*\n\s*)*revoke\(\);\s*reportUnscheduledClipFailure\(\);\s*\}\);\s*replyContextClaims\.current\.acknowledge\(requestId\);\s*onAcknowledged\?\.\(\)/);
   assert.match(voice, /Promise\.race\(\[acknowledgement, scheduling\]\) : acknowledgement\)\)\s*&& isCurrent\(\)/);
 });
 
