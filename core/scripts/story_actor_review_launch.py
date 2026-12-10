@@ -19,7 +19,7 @@ MODEL = "karakter.glb"
 STUB = "project.godot"
 MOTOR_BYTES = 184_000_000
 MOTOR_NAME = re.compile(r"godot[0-9A-Za-z._-]{0,80}\Z", re.I)
-REVIEWER_SHA = "be6bfabcad41e3127a105d8a9d1e0d6734b2c58f31728cc45d20523a1560cc44"
+REVIEWER_SHA = "efdd4769dade2f031b02ebc709677860207807e0b2eebb24233e29b268aee4ca"
 REVIEWER = Path(__file__).resolve().with_name("story_actor_review") / "review.gd"
 POSE_MODULE = REVIEWER.with_name("pose_memory.gd")
 POSE_SHA = "780b6539b69bd58f1636c17aa3281a20269693ab090b1cc0abd6e9d473668dca"
@@ -31,14 +31,18 @@ IRIS_LEAF = "derin-goz-denemesi.glb"
 IRIS_BYTES = 31_377_704
 IRIS_MODEL_SHA = "1564fa0b8f28a6a31dbbbfc6a520f7331418ec5fa7424b1a343b62737fa268d9"
 MOUTH_MODULE = REVIEWER.with_name("mouth_trial.gd")
-MOUTH_SHA = "87163a249d310150da034489cb83a223626e831c212fbb50c176c73daf00c686"
+MOUTH_SHA = "af1636b53050342d2176cc36ef2e290735d6be65c3698a28e217a73378375fbc"
 MOUTH_LEAF = "derin-dudak-denemesi.glb"
 MOUTH_BYTES = 30_616_596
 MOUTH_MODEL_SHA = "38797363b204d3fa0850128d94a2b44a863ac10734d978353c4eb5e9993e1984"
 CENTRAL_MOUTH_LEAF = "derin-merkez-dudak-denemesi.glb"
 CENTRAL_MOUTH_BYTES = 30_616_616
 CENTRAL_MOUTH_MODEL_SHA = "d030426ee5a200977feac7e40583b4cd71eacc7066b784de0b5c9ff6c31454f5"
+INDEPENDENT_MOUTH_LEAF = "derin-bagimsiz-dudak-denemesi.glb"
+INDEPENDENT_MOUTH_BYTES = 30_615_072
+INDEPENDENT_MOUTH_MODEL_SHA = "cb75dc4fadcace4ab0856c6a746d13c43ee7d60a51454ce46edad898631edf91"
 MOUTH_PROFILES = {
+    INDEPENDENT_MOUTH_LEAF: (INDEPENDENT_MOUTH_BYTES, INDEPENDENT_MOUTH_MODEL_SHA, "bagimsiz-dudak-denemesi"),
     MOUTH_LEAF: (MOUTH_BYTES, MOUTH_MODEL_SHA, "dudak-denemesi"),
     CENTRAL_MOUTH_LEAF: (CENTRAL_MOUTH_BYTES, CENTRAL_MOUTH_MODEL_SHA, "merkez-dudak-denemesi"),
 }
@@ -245,7 +249,7 @@ def main():
     parser.add_argument("--kanit", action="store_true", help="Yerel Godot denetiminde arayüz sinyallerini sınayıp çık.")
     trials = parser.add_mutually_exclusive_group()
     trials.add_argument("--optik-deneme", type=Path, help="İsteğe bağlı, ayrı ve kesin Derin iris denemesi. Özgün göz varsayılan kalır.")
-    trials.add_argument("--dudak-deneme", type=Path, action=PickMouthOnce, help="İki sabit Derin dudak dosyasından birini seç; özgün ağız varsayılan kalır.")
+    trials.add_argument("--dudak-deneme", type=Path, action=PickMouthOnce, help="Sabit Derin dudak dosyalarından birini seç; özgün ağız varsayılan kalır.")
     args = parser.parse_args()
     try:
         result = run(verify(args.ayrik, args.onay), args.godot, args.motor_onayi, args.kanit, args.optik_deneme, args.dudak_deneme)
