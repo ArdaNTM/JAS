@@ -591,6 +591,9 @@ export function useFullDuplexAura(
           onNaturalEnd: () => {
             if (!isCurrent()) return;
             naturallyEnded = true;
+            // Do not aim a later pre-synthesis cut at a fully heard part.
+            // If a successor already dispatched, it still owns the target.
+            if (latestSpeechRequest.current === requestId) latestSpeechRequest.current = null;
             replyContextClaims.current.playbackEnded(requestId);
           },
           inspectLocalPcm: acousticCapture.current,
