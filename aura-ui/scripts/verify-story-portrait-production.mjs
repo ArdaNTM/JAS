@@ -57,6 +57,8 @@ try {
     const options=width===390?undefined:chosenOptions;
     const configured=options??optionRows.map(row=>row[0]);
     let acknowledgedProduction=null,browserReceipt=null,echoedSelection=null;
+    const stockProbe=process.argv.includes("--stock-focus-probe");
+    const deliveredReview=Promise.withResolvers(), resumeReview=Promise.withResolvers();
     const page=await context.newPage();
     page.setDefaultTimeout(7500);
     page.on("pageerror",error=>errors.push(error.message));
@@ -70,6 +72,7 @@ try {
         return route.fetch({timeout:15_000}).then(async response=>{
           assert.equal(response.status(),202);
           echoedSelection=(await response.json()).inceleme;
+          if(width===1280&&!stockProbe){deliveredReview.resolve();await resumeReview.promise;}
           return route.fulfill({response});
         });
       }
@@ -154,15 +157,40 @@ try {
     assert.equal(await prepare.isDisabled(),true);
     assert.deepEqual(writes,[]);
     await short.fill(job);
-    await prepare.click();
-    try { await local.getByRole("region",{name:"İzin bekleyen üretim seçimi",exact:true}).waitFor(); }
+    await prepare.press("Enter");
+    const staged=local.getByRole("region",{name:"İzin bekleyen üretim seçimi",exact:true});
+    try { await staged.waitFor(); }
     catch (error) { throw Error("Local selection did not open: " + await local.innerText(),{cause:error}); }
     assert.deepEqual(writes,[]);
     assert.deepEqual((await observe()).outputs,previous.outputs);
 
-    await review.click();
+    if(stockProbe){
+      const lost=await staged.evaluate(el=>document.activeElement===document.body);
+      assert.equal(lost,true,"stock Chromium drops the focused stage trigger to BODY");
+    }else{
+      await page.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="İzin bekleyen üretim seçimi");
+      await page.keyboard.press("Tab");
+      assert.equal(await change.evaluate(el=>document.activeElement===el),true);
+      assert.equal(writes.length,0,"transfer and tab do not trigger review");
+    }
+    await review.press("Enter");
+    const laterFocus=local.getByRole("button",{name:"Yerel üretim seçimini kapat",exact:true});
+    if(width===1280&&!stockProbe){
+      await deliveredReview.promise;
+      await laterFocus.focus();
+      resumeReview.resolve();
+    }
     const awaiting=local.getByRole("region",{name:"Yerel üretim onay durumu",exact:true});
     await awaiting.waitFor();
+    if(stockProbe){
+      assert.equal(await awaiting.evaluate(el=>document.activeElement===document.body),true);
+      assert.deepEqual(writes.map(item=>item.path),[api+"/incele"]);
+      await context.close();
+      console.log("STOCK: Enter stages a portrait and requests a review, but both focus handoffs fall to BODY.");
+      break;
+    }
+    if(width===390)await page.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Yerel üretim onay durumu");
+    else assert.equal(await laterFocus.evaluate(el=>document.activeElement===el),true,"late review must not steal deliberate focus");
     assert.ok(echoedSelection,"exact reviewed selection was captured at the real response");
     exactOptions(echoedSelection,"secenekler",options);
     const token=await awaiting.getByText("İnceleme kimliği",{exact:true}).locator("xpath=following-sibling::dd[1]/code").textContent();

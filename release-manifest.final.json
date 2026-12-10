@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T05:39:05.216432+00:00",
-  "git_commit": "b95d7dad5c7a82907c385d59d0d73f16acb46853",
+  "generated_at": "2026-12-10T06:07:01.205020+00:00",
+  "git_commit": "03a08697bc14628a7be39ef5fb53fe6b84d562d7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3ff9241bf190be74c6f0e23853f346df8deccf9d50a0ccc583f783239158320d",
-  "file_count": 1287,
+  "release_digest": "sha256:b638a6dc523af1c65a9dcc0103840d75d20335d34141e90b7ac8061f618fdd10",
+  "file_count": 1288,
   "files": [
     {
       "path": ".gitattributes",
@@ -143,6 +143,10 @@
     {
       "path": "aura-ui/scripts/verify-story-lighting-decor.mjs",
       "sha256": "4fffc4c6092c422c7cb96b57a81e81b64096c34719d4cf850b6d27e08a1361a6"
+    },
+    {
+      "path": "aura-ui/scripts/verify-story-portrait-production.mjs",
+      "sha256": "2b214865aa964bdf5251711d278638675caeefeae172021ab0da72c52087915a"
     },
     {
       "path": "aura-ui/scripts/verify-story-portrait-roster-project.mjs",
@@ -1070,7 +1074,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitProduction.tsx",
-      "sha256": "8e493e32466795dc3fb07a6bccdddfd1f71b9571b04d7c06861f1197bcc306a6"
+      "sha256": "ae5f667190f2e402f920942981575fe462fb6d562a5d449e0f24d93c7fd1e92e"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitRoster.tsx",
@@ -2526,7 +2530,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "cc8e5ba66531cf96d840393aab8046d5db002d070cf9d663403552e0a2eaa939"
+      "sha256": "ce238d4f772c76b10022d4fe7a8f52c98ea6e58f3ee50b197f4e3630cc8b5c15"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -5098,7 +5102,7 @@
     },
     {
       "path": "docs/aura-portre-is-sirasi.md",
-      "sha256": "e417e5c0831e3e9d8aec4880b6fffa2f4d5316784e1865877ab62408eac0040a"
+      "sha256": "60bcc4786628ea587dbd8df538819ecc04ddcaea2438754d8b7ef39f84b7ca3d"
     },
     {
       "path": "release-manifest.f26.json",

@@ -69,8 +69,12 @@ function ProductionEditor(props:Props|FixedProps){
   const revision=useRef(0);
   const ongoing=useRef<AbortController|null>(null);
   const digestPanel=useRef<HTMLElement|null>(null);
+  const selectionPanel=useRef<HTMLElement|null>(null);
+  const reviewPanel=useRef<HTMLElement|null>(null);
+  const pendingFocus=useRef<{trigger:HTMLButtonElement;panel:"selection"|"review"}|null>(null);
 
   function invalidate(){
+    pendingFocus.current=null;
     revision.current++;
     ongoing.current?.abort();
     ongoing.current=null;
@@ -80,19 +84,35 @@ function ProductionEditor(props:Props|FixedProps){
   useEffect(()=>()=>{revision.current++;ongoing.current?.abort();},[]);
   useEffect(()=>{if(proof)digestPanel.current?.focus();},[proof]);
 
-  async function prepare(){
+  useEffect(()=>{
+    const next=pendingFocus.current;
+    if(!next)return;
+    const target=next.panel==="selection"?selectionPanel.current:reviewPanel.current;
+    if(!target)return;
+    pendingFocus.current=null;
+    // Chromium can discard focus when the trigger is disabled or removed.
+    // Do not move focus if the user has chosen another control while waiting.
+    if(document.activeElement===next.trigger||document.activeElement===document.body)target.focus();
+  },[selection,review]);
+
+  async function prepare(trigger:HTMLButtonElement){
     if("fixed" in props)return;
+    const returnFocus=document.activeElement===trigger;
     invalidate();
     const version=revision.current;
     setBusy("Seçilen üretim izleri hesaplanıyor…");
     try{
       const next=await makePortraitProductionSelection(props.source,props.plan,props.storySha,props.planSha,props.actor,job,mode==="explicit"?options:undefined);
-      if(version===revision.current)setSelection(next);
+      if(version===revision.current){
+        if(returnFocus)pendingFocus.current={trigger,panel:"selection"};
+        setSelection(next);
+      }
     }catch(reason){if(version===revision.current)setError(failure(reason));}
     finally{if(version===revision.current)setBusy("");}
   }
 
-  async function act(phase:"review"|"reattach"|"status"|"produce"|"receipt"|"recover"){
+  async function act(phase:"review"|"reattach"|"status"|"produce"|"receipt"|"recover",trigger?:HTMLButtonElement){
+    const returnFocus=trigger&&document.activeElement===trigger?trigger:null;
     const input=selection, approved=review;
     if(!input||busy||proof||((phase==="review"||phase==="reattach")&&review)
       ||(phase==="reattach"&&!validPortraitApprovalId(priorId))||(phase==="status"&&!approved)
@@ -111,11 +131,15 @@ function ProductionEditor(props:Props|FixedProps){
     try{
       if(phase==="review"){
         const received=await requestPortraitProductionReview(input,controller.signal);
-        if(version===revision.current){setReview(received);setApprovalState("bekliyor");}
+        if(version===revision.current){
+          if(returnFocus)pendingFocus.current={trigger:returnFocus,panel:"review"};
+          setReview(received);setApprovalState("bekliyor");
+        }
       }else if(phase==="reattach"){
         const previous=attachPortraitReview(input,priorId);
         const current=await readPortraitProductionReview(previous,controller.signal);
         if(version===revision.current){
+          if(returnFocus)pendingFocus.current={trigger:returnFocus,panel:"review"};
           setReview(previous);
           setApprovalState(current);
           setPriorId("");
@@ -196,8 +220,8 @@ function ProductionEditor(props:Props|FixedProps){
       <small>Yol yazma. Örnek: jale-portre. Var olan çıktının üstüne yazılmaz.</small>
     </label>
     <button type="button" className="astral-pill" disabled={Boolean(busy)||Boolean(selection)||!validPortraitOutputName(job)}
-      onClick={()=>void prepare()}>Yalnız seçili portreyi üretim için incele</button></>}
-    {selection&&<section aria-label="İzin bekleyen üretim seçimi">
+      onClick={event=>void prepare(event.currentTarget)}>Yalnız seçili portreyi üretim için incele</button></>}
+    {selection&&<section ref={selectionPanel} tabIndex={-1} aria-label="İzin bekleyen üretim seçimi">
       <dl className="aura-stage-receipt">
         <dt>Karakter ve mekân</dt><dd>{selection.actor} · {selection.room}</dd>
         <dt>Yerel çıktı adı</dt><dd>{selection.job}</dd>
@@ -210,7 +234,7 @@ function ProductionEditor(props:Props|FixedProps){
           onClick={editOptions}>Üretim ayrıntılarını değiştir</button>}
       {!review&&<>
         <button type="button" className="astral-pill" disabled={Boolean(busy)}
-          onClick={()=>void act("review")}>Ayrı yetkili inceleme iste</button>
+          onClick={event=>void act("review",event.currentTarget)}>Ayrı yetkili inceleme iste</button>
         <label className="aura-stage-field">Önceki yerel inceleme kimliği
           <input type="text" autoComplete="off" maxLength={64} value={priorId} disabled={Boolean(busy)}
             aria-invalid={Boolean(priorId)&&!validPortraitApprovalId(priorId)}
@@ -218,10 +242,10 @@ function ProductionEditor(props:Props|FixedProps){
           <small>Yalnız bu kaynaklara, karaktere ve aynı çıktı adına ait bir kimliği bağlayabilirsin.</small>
         </label>
         <button type="button" className="astral-pill" disabled={Boolean(busy)||!validPortraitApprovalId(priorId)}
-          onClick={()=>void act("reattach")}>Önceki incelemeyi bu kesin seçime bağla</button>
+          onClick={event=>void act("reattach",event.currentTarget)}>Önceki incelemeyi bu kesin seçime bağla</button>
       </>}
     </section>}
-    {review&&<section aria-label="Yerel üretim onay durumu">
+    {review&&<section ref={reviewPanel} tabIndex={-1} aria-label="Yerel üretim onay durumu">
       {!proof&&<>
         <p>İstek kaydedildi. Bu ekran onay vermez. Yetkili inceleyen kişi, aşağıdaki kimliğe bağlı kaynakları ve çıktıyı ayrıca onaylamalı.</p>
         <dl className="aura-stage-receipt"><dt>İnceleme kimliği</dt><dd><code>{review.approval}</code></dd></dl>
