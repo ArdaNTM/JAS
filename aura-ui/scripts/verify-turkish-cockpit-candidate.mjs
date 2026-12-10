@@ -297,6 +297,14 @@ async function main() {
     }
 
     await runFixture("kokpit",checks,{},{});
+    for(const scheme of ["light","dark"]){
+      await runFixture("ilk-dokunma-karsitlik-"+scheme,[{
+        id:"amblem-ilk-dokunma-"+scheme,path:ownScripts+"verify-astral-quiet-short-window.mjs",
+        args:["--compact-tap-paint"],expects:new RegExp("PASS 430×280 "+scheme+": first forced-color touch paint stays readable"),
+        fact:"Yüksek karşıtlıkta ilk amblem dokunuşu kısayolların yazısını örtmüyor; taslak ve odak korunuyor.",
+      }],{},{AURA_TEST_FORCED_SCHEME:scheme});
+    }
+
     await runFixture("ilk-yanit-grafigi",[
       {id:"ilk-sinyal-yerel-grafik",path:ownScripts+"verify-first-reply-graph.mjs",
        expects:/PASS OfflineAudioContext:/,fact:"Yalnız tarayıcı grafiğindeki sentetik sinyal ölçülür; sessiz veya geç bağlanan ses ölçüm üretmez."},

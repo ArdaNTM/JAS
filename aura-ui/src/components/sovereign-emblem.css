@@ -376,3 +376,17 @@
     --crest-caption-clearance:max(27px, calc(.928125rem + 5px));
   }
 }
+
+/* In forced colors Chromium can draw an opaque native tap rectangle above
+   the newly opened shortcut list. Give only this crest its own system-color
+   press outline; retain the distinct keyboard focus ring. */
+@media (forced-colors:active) and (hover:none) {
+  #root .astral-nucleus .crest-toggle {
+    forced-color-adjust:none; color:ButtonText; -webkit-tap-highlight-color:transparent;
+  }
+  .astral-nucleus .crest-toggle > :is(svg,.crest-touch-caption) { forced-color-adjust:auto; }
+  .astral-nucleus .crest-toggle[aria-expanded=true] { outline-color:Highlight; }
+  #root .astral-nucleus .crest-toggle:active:not(:focus-visible) {
+    outline:2px solid Highlight; outline-offset:3px;
+  }
+}
