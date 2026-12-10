@@ -1,11 +1,19 @@
 import type * as Three from "three";
-import { derinFullFrameDistance, derinView, DERIN_PREVIEW_ASSET, NEUTRAL_DERIN_VIEW, permitEmbeddedDerinImage,
+import { derinFullFrameDistance, derinView, DERIN_PREVIEW_ASSET, eligibleDerinPreview, NEUTRAL_DERIN_VIEW, permitEmbeddedDerinImage,
   previewCanvasDimensions, readDerinPreview, type DerinView } from "./inspectedDerinPreview";
 import type { CharacterArtifactReceipt, CharacterArtifactReview } from "./singleCharacterArtifactReview";
 
+import {derinSkinChannels,readDerinReferenceImages,type DerinReferenceImages,type DerinSkinMode} from "./derinSkinMaterialStudy";
+
+export type DerinSkinControls=Readonly<{
+  install:(file:File,signal:AbortSignal)=>Promise<void>;
+  select:(mode:DerinSkinMode)=>boolean;
+  clear:()=>void;
+}>;
+
 type Surface = Three.Mesh<Three.BufferGeometry, Three.Material | Three.Material[]>;
 type BoneMesh = Three.SkinnedMesh<Three.BufferGeometry, Three.Material | Three.Material[]>;
-export type InspectedDerinSession = Readonly<{apply: (next: DerinView) => void; close: () => void}>;
+export type InspectedDerinSession = Readonly<{apply: (next: DerinView) => void; close: () => void; skinStudy:DerinSkinControls|null}>;
 
 function inventory(root: Three.Object3D) {
   const meshes = new Set<Surface>();
@@ -79,6 +87,11 @@ export async function startInspectedDerinPreview(host: HTMLDivElement, file: Fil
        || atlas?.width!==2048 || atlas.height!==2048) {
       throw Error("Bu Derin’in opak cildi veya hareket kapsamı doğrulanamadı.");
     }
+    const bodyMaterial=parts.skin;
+    const revisedColor=bodyMaterial.map, revisedRoughness=bodyMaterial.roughnessMap;
+    const canStudy=eligibleDerinPreview(receipt,proof)==="ten-denemesi";
+    if(canStudy&&(!revisedColor||!revisedRoughness||bodyMaterial.metalness!==0||result.scene.visible!==true))
+      throw Error("Derin’in cilt denemesi için iki sabit doku gerekli.");
     const model=result.scene;
     const box=new three.Box3().setFromObject(model);
     const center=box.getCenter(new three.Vector3());
@@ -108,6 +121,48 @@ export async function startInspectedDerinPreview(host: HTMLDivElement, file: Fil
     canvas.className="local-derin-preview-canvas";
     let view=NEUTRAL_DERIN_VIEW,closed=false;
     let observer: ResizeObserver | null=null;
+    let skinRevision=0;
+    let reference:{owned:DerinReferenceImages;color:Three.Texture;roughness:Three.Texture}|null=null;
+    const clearSkin=()=>{
+      skinRevision++;
+      bodyMaterial.map=revisedColor;
+      bodyMaterial.roughnessMap=revisedRoughness;
+      if(reference){
+        reference.color.dispose();reference.roughness.dispose();reference.owned.close();
+        reference=null;
+      }
+    };
+    const skinStudy:DerinSkinControls|null=canStudy&&revisedColor&&revisedRoughness?{
+      async install(file,requested){
+        if(closed||requested.aborted)throw new DOMException("İnceleme kapalı.","AbortError");
+        clearSkin();
+        draw();
+        const intended=skinRevision;
+        const acquired=await readDerinReferenceImages(file,AbortSignal.any([requested,signal]));
+        if(closed||requested.aborted||signal.aborted||intended!==skinRevision){
+          acquired.close();
+          throw new DOMException("Yerel dosya seçimi değişti.","AbortError");
+        }
+        let color:Three.Texture|undefined,roughness:Three.Texture|undefined;
+        try{
+          // Keep the reviewed glTF color-space and UV sampling semantics; the
+          // only two new GPU resources are locally decoded reference maps.
+          color=revisedColor.clone();color.source=new three.Source(acquired.color);color.needsUpdate=true;
+          roughness=revisedRoughness.clone();roughness.source=new three.Source(acquired.roughness);roughness.needsUpdate=true;
+          reference={owned:acquired,color,roughness};
+        }catch(error){color?.dispose();roughness?.dispose();acquired.close();throw error;}
+      },
+      select(mode){
+        if(closed||!reference)return false;
+        const channels=derinSkinChannels(mode);
+        if(!channels)return false;
+        bodyMaterial.map=channels.color?revisedColor:reference.color;
+        bodyMaterial.roughnessMap=channels.roughness?revisedRoughness:reference.roughness;
+        draw();
+        return true;
+      },
+      clear(){clearSkin();draw();},
+    }:null;
     const visible=()=>!closed&&!signal.aborted&&!document.hidden&&host.isConnected;
     const reportLost=()=>{
       if (closed) return;
@@ -122,6 +177,7 @@ export async function startInspectedDerinPreview(host: HTMLDivElement, file: Fil
       document.removeEventListener("visibilitychange",resize);
       canvas.removeEventListener("webglcontextlost",reportLost);
       canvas.remove();
+      clearSkin();
       parts.release();
       renderer.dispose();
       renderer.forceContextLoss();
@@ -175,7 +231,7 @@ export async function startInspectedDerinPreview(host: HTMLDivElement, file: Fil
     observer=new ResizeObserver(resize);
     observer.observe(host);
     resize();
-    return {apply,close};
+    return {apply,close,skinStudy};
   } catch (reason) {
     if (cleanup) cleanup(); else parts.release();
     throw reason;

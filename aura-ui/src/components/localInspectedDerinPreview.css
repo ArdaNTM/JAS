@@ -47,3 +47,29 @@
     outline-color: Highlight;
   }
 }
+.local-derin-skin-study {
+  border-inline-start: .15rem solid currentColor;
+  margin-block: .6rem;
+  padding-inline-start: .65rem;
+  min-inline-size: 0;
+  display: grid;
+  gap: .45rem;
+}
+.local-derin-skin-study input[type="file"] {
+  display: block;
+  max-inline-size: 100%;
+}
+.local-derin-skin-study [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+.local-derin-skin-study button[aria-pressed="true"] {
+  outline: 1px solid currentColor;
+  text-decoration: underline;
+}
+@media (forced-colors: active) {
+  .local-derin-skin-study button[aria-pressed="true"] {
+    outline-color: Highlight;
+  }
+}
