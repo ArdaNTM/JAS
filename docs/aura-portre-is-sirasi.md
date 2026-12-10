@@ -99,6 +99,26 @@ inceleme kimliği ve çıktı adı görünür. Aynı öyküyü, portre taslağı
 üretim ayrıntılarını kullanarak bu kimliği açıkça bağlayabilirsin.
 Bölümü açmak yeni istek göndermez, onay vermez veya üretim başlatmaz.
 
+İstersen doğrulanmış makbuzdan **Yeniden açma dosyasını kaydet** ile
+`portre-yeniden-acma.json` dosyasını kendin alabilirsin. Bu ayrı dosya
+tek karakteri, bağlı mekânı, tam öykü ve seçilen portre izlerini, aynı
+çıktı adını, aynı üretim ayrıntılarını, önceki inceleme kimliğini ve
+doğrulanmış paket izlerini taşır. Kaynak baytları ya da varlıklar,
+dosya yolları, oturum erişimi ve onay yetkisi taşınmaz. Yerel inceleme
+kimliği içerdiği için dosyayı kendinde tut. Bu, imzalı bir makbuz değildir.
+
+1. Özgün öykü ve portre taslağıyla aynı kesin seçimi yeniden hazırla.
+2. Kaydettiğin yerel yeniden açma dosyasını seç. Ekrandaki dosya, karakter,
+   mekân, çıktı veya üretim seçimi farklıysa dosya kullanılmaz.
+3. **Dosyadaki kimliği yalnız makbuz için seç** ile kimliği açıkça seç,
+   sonra önceki incelemeyi bağla. Dosya seçimi kendiliğinden istek yapmaz.
+4. Yalnız daha önce kullanılmış inceleme bu yolla bağlanır. Var olan
+   makbuzu doğrulayınca yerel AURA yanıtı dosyadaki paket ve önizleme
+   izleriyle de karşılaştırılır. Bu yol yeni üretim açamaz.
+
+Dosya tarayıcı belleğinde yalnız açık seçime bağlanır; sonraki oturuma
+kendiliğinden taşınmaz. Önceki kimliği elle yazma yolu değişmez.
+
 Üretim ya da makbuz doğrulaması sürerken başka bir düğmeye geçebilirsin.
 Sonuç hazır olunca seçtiğin odak yerinde kalır; tetikleyici üzerinde kalırsan
 odak yeni makbuza taşınır. Bu davranış üretim isteğini veya paketi değiştirmez.
@@ -175,3 +195,33 @@ Kalan dizini özgün sıraya ve seçilmiş teslimlere yeniden bağlamak için:
       --ilk-taslak yeni-is-sirasi --ilk-taslak-onayi TASLAK_SHA256 \
       --yerel-cikti-koku sahibine-ozel-uretim-dizini \
       --teslimler secilen-teslimler.json --teslim-onayi TESLIM_SECIMI_SHA256
+
+**Kaydedilecek makbuz dosyası için fiziksel kopyalar.** Çekirdeğin doğruladığı izler ile
+tarayıcıda seçtiğin dosyaların izleri ayrı kanıtlardır. Yeniden açma dosyasını kaydetmek için
+makbuzdaki beş özgün dosyayı aynı seçimde karşılaştır. Sonuçları önceki ayrı seçimlerden
+biriktirmek inceleme için işe yarar, fakat kaydetme düğmesini açmaz. Başka seçim yapmak
+veya seçimi temizlemek önceki birlikte karşılaştırmayı geçersiz kılar. Kaydedilen dosya
+daha sonra değişiklik yapılmadığını, dosyaların özgün yollarını veya görsel kaliteyi kanıtlamaz.
+Yeniden açtığında kopyaları tekrar seçmen gerekir. Dosyadaki izler çekirdeğin doğruladığı
+makbuzla uyuşmuyorsa bir makbuz gösterilmez; dosyayı bırakıp aynı üretim seçimiyle doğru
+dosyayı veya daha önce bildiğin kesin inceleme kimliğini kendin seçebilirsin.
+
+**Ayrı teknik ağ incelemesi.** Üretim yetkilisi onay verdikten, gerçek yerel paket hazır
+olduktan ve beş kopya tek seçimde eşleştikten sonra tarayıcıda seçili karakterin GLB ağını
+ayrıca açabilirsin. Makbuzdaki tam dosya adına sahip gerçek karakter GLB’sini yeniden seç.
+Adı değiştirilmiş bir mekân veya başka karakter GLB’si doğru izi vermez. Üçgen, köşe kaydı,
+bildirilmiş iskelet noktası sayısı ve örneklenmiş ağ çizgileri gösterilir. Bu görünümde malzeme
+ve animasyon çalıştırılmaz, başka dosya veya URL açılmaz, çıktı değişmez. Tarayıcıda yönü ve
+yakınlığı değiştirip tekrar ön görünüme dönebilirsin. Paketi kısmen yeniden karşılaştırmak,
+seçimi temizlemek veya incelemeyi kapatmak açık ağı bırakır. Bu teknik kontrol, ayrı gerçek
+Blender/Godot görsel ve ifade kabulünün yerine geçmez.
+
+**Ağda kayıtlı yüzey değerleri.** Desteklenen opak, dokusuz GLB’lerde aynı yerel inceleme
+içinden **Yüzey taban renkleri** görünümünü seç. Bu görünüm dosyada kayıtlı renklerin nötr
+ağa nasıl dağıldığını ve bir yüzey seçtiğinde diğerleri solukken nerede kaldığını gösterir.
+Listede her yüzeyin örneklenen ve kaynak üçgen sayısı, doğrusal RGB, pürüzlülük ve metalik katsayıları okunabilir; son iki değer ışık hesabına
+uygulanmaz. Desteklenen RGB köşe renkleri taban renkle birleştirilir. Doku, desteklenmeyen köşe rengi,
+saydamlık veya desteklenmeyen malzeme varsa sahte bir renk
+önizlemesi açılmaz. Tel kafes kullanılabilir. CPU çizim sınırını aşarsan uzaklaştır.
+Hiçbir kaynak dosya, malzeme veya üretim onayı değişmez. Doğal cilt, saç, kaplama ve görsel
+kalite yine ayrı Blender/Godot incelemesinde değerlendirilir.

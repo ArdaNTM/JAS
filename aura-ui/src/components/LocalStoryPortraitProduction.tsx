@@ -1,6 +1,9 @@
 import {useEffect,useId,useRef,useState} from "react";
+import LocalReceiptPortraitMesh from "./LocalReceiptPortraitMesh";
 import LocalPortraitCopyCheck from "./LocalPortraitCopyCheck";
 import LocalSingleCharacterArtifactReview from "./LocalSingleCharacterArtifactReview";
+import {LocalPortraitReopenExport,LocalPortraitReopenImport} from "./LocalPortraitReopenPacket";
+import {matchesPortraitReopenSelection,matchesPortraitReopenProof,type PortraitReopenPacket} from "../spatial/storyPortraitReopen";
 import {
   attachPortraitReview,readCompletedPortraitProduction,makePortraitProductionSelection,readPortraitProductionReview,requestPortraitProductionReview,
   runApprovedPortraitProduction,validPortraitApprovalId,validPortraitOutputName,
@@ -61,8 +64,11 @@ function ProductionEditor(props:Props|FixedProps){
   const [selection,setSelection]=useState<PortraitProductionSelection|null>(fixed??null);
   const [review,setReview]=useState<PortraitProductionReview|null>(null);
   const [priorId,setPriorId]=useState("");
+  const [reopenPacket,setReopenPacket]=useState<PortraitReopenPacket|null>(null);
   const [approvalState,setApprovalState]=useState<ExactPortraitApprovalStatus|null>(null);
   const [proof,setProof]=useState<PortraitProductionProof|null>(null);
+  const [observedCopies,setObservedCopies]=useState<PortraitProductionProof|null>(null);
+  const [reopenMismatch,setReopenMismatch]=useState(false);
   const [restoredProof,setRestoredProof]=useState(false);
   const [uncertainProduction,setUncertainProduction]=useState(false);
   const [intent,setIntent]=useState(false);
@@ -79,7 +85,7 @@ function ProductionEditor(props:Props|FixedProps){
     revision.current++;
     ongoing.current?.abort();
     ongoing.current=null;
-    setBusy("");setError("");setSelection(fixed??null);setReview(null);setPriorId("");setApprovalState(null);setProof(null);setRestoredProof(false);setUncertainProduction(false);setIntent(false);
+    setBusy("");setError("");setSelection(fixed??null);setReview(null);setPriorId("");setReopenPacket(null);setApprovalState(null);setProof(null);setObservedCopies(null);setReopenMismatch(false);setRestoredProof(false);setUncertainProduction(false);setIntent(false);
   }
 
   useEffect(()=>()=>{revision.current++;ongoing.current?.abort();},[]);
@@ -119,7 +125,7 @@ function ProductionEditor(props:Props|FixedProps){
       ||(phase==="reattach"&&!validPortraitApprovalId(priorId))||(phase==="status"&&!approved)
       ||(phase==="receipt"&&(!approved||approvalState!=="kullanildi"))
       ||(phase==="recover"&&(!approved||!uncertainProduction))
-      ||(phase==="produce"&&(!approved||!intent||approvalState!=="onayli")))return;
+      ||(phase==="produce"&&(!approved||!intent||approvalState!=="onayli"||reopenPacket!==null)))return;
     ongoing.current?.abort();
     const controller=new AbortController();
     ongoing.current=controller;
@@ -134,11 +140,16 @@ function ProductionEditor(props:Props|FixedProps){
         const received=await requestPortraitProductionReview(input,controller.signal);
         if(version===revision.current){
           if(returnFocus)pendingFocus.current={trigger:returnFocus,panel:"review"};
-          setReview(received);setApprovalState("bekliyor");
+          setReview(received);setReopenPacket(null);setPriorId("");setApprovalState("bekliyor");
         }
       }else if(phase==="reattach"){
+        if(reopenPacket&&(!matchesPortraitReopenSelection(reopenPacket,input)||reopenPacket.inceleme_kimligi!==priorId)){
+          throw Error("Yerel yeniden açma dosyası bu kesin seçime ait değil.");
+        }
         const previous=attachPortraitReview(input,priorId);
         const current=await readPortraitProductionReview(previous,controller.signal);
+        if(reopenPacket&&current!=="kullanildi")throw Error(
+          "Yeniden açma dosyası yalnız tamamlanmış bir üretimin makbuzu için kullanılabilir. Yeni üretim açılmadı.");
         if(version===revision.current){
           if(returnFocus)pendingFocus.current={trigger:returnFocus,panel:"review"};
           setReview(previous);
@@ -162,6 +173,12 @@ function ProductionEditor(props:Props|FixedProps){
           }
         }
         const completed=await readCompletedPortraitProduction(approved,controller.signal);
+        if(version!==revision.current)return;
+        if(reopenPacket&&!matchesPortraitReopenProof(reopenPacket,approved,completed)){
+          setReopenMismatch(true);
+          throw Error("Doğrulanan yerel makbuz bu dosyada beklenen bildirim veya önizleme iziyle eşleşmiyor.");
+        }
+        setReopenMismatch(false);
         if(version===revision.current){
           if(returnFocus)pendingFocus.current={trigger:returnFocus,panel:"proof"};
           setUncertainProduction(false);setRestoredProof(true);setProof(completed);
@@ -189,7 +206,16 @@ function ProductionEditor(props:Props|FixedProps){
     // Keep only the exact staged input. Never turn expiry into a new request
     // or carry a previous decision or production intent to the next review.
     pendingFocus.current=document.activeElement===trigger?{trigger,panel:"reviewTrigger"}:null;
-    setReview(null);setApprovalState(null);setPriorId("");setIntent(false);setError("");
+    setReview(null);setApprovalState(null);setPriorId("");setReopenPacket(null);setIntent(false);setError("");
+  }
+
+  function dropMismatchedReopen(trigger:HTMLButtonElement){
+    if(busy||proof||!reopenMismatch||!reopenPacket||!review||approvalState!=="kullanildi")return;
+    // Keep the staged input but drop both the advisory file and its attached
+    // reference. No request runs until the user expressly selects another ID.
+    pendingFocus.current=document.activeElement===trigger?{trigger,panel:"reviewTrigger"}:null;
+    setReview(null);setApprovalState(null);setPriorId("");setReopenPacket(null);
+    setReopenMismatch(false);setIntent(false);setError("");
   }
 
   function editOptions() {
@@ -246,14 +272,17 @@ function ProductionEditor(props:Props|FixedProps){
       {!review&&<>
         <button ref={reviewTrigger} type="button" className="astral-pill" disabled={Boolean(busy)}
           onClick={event=>void act("review",event.currentTarget)}>Ayrı yetkili inceleme iste</button>
+        <LocalPortraitReopenImport selection={selection} disabled={Boolean(busy)}
+          onSelect={packet=>{setError("");setReopenPacket(packet);setPriorId(packet.inceleme_kimligi);}}/>
         <label className="aura-stage-field">Önceki yerel inceleme kimliği
           <input type="text" autoComplete="off" maxLength={64} value={priorId} disabled={Boolean(busy)}
             aria-invalid={Boolean(priorId)&&!validPortraitApprovalId(priorId)}
-            onChange={event=>{setError("");setPriorId(event.currentTarget.value);}} />
+            onChange={event=>{setError("");setReopenPacket(null);setPriorId(event.currentTarget.value);}} />
           <small>Yalnız bu kaynaklara, karaktere ve aynı çıktı adına ait bir kimliği bağlayabilirsin.</small>
         </label>
         <button type="button" className="astral-pill" disabled={Boolean(busy)||!validPortraitApprovalId(priorId)}
           onClick={event=>void act("reattach",event.currentTarget)}>Önceki incelemeyi bu kesin seçime bağla</button>
+        {reopenPacket&&<p role="status">Bu kimlik yalnız eski makbuzu doğrulamak için seçildi; üretim başlatamaz.</p>}
       </>}
     </section>}
     {review&&<section ref={reviewPanel} tabIndex={-1} aria-label="Yerel üretim onay durumu">
@@ -266,14 +295,16 @@ function ProductionEditor(props:Props|FixedProps){
         {approvalState==="suresi_doldu"&&!uncertainProduction&&
           <button type="button" className="astral-pill" disabled={Boolean(busy)}
             onClick={event=>clearExpiredReview(event.currentTarget)}>Süresi dolan incelemeyi bırak, seçimi koru</button>}
-        <label><input type="checkbox" checked={intent} disabled={Boolean(busy)||approvalState!=="onayli"}
+        <label><input type="checkbox" checked={intent} disabled={Boolean(busy)||approvalState!=="onayli"||reopenPacket!==null}
           onChange={event=>setIntent(event.currentTarget.checked)} />
           Onaylı bu seçimi yerelde üret
         </label>
-        <button type="button" className="astral-pill" disabled={Boolean(busy)||!intent||approvalState!=="onayli"}
+        <button type="button" className="astral-pill" disabled={Boolean(busy)||!intent||approvalState!=="onayli"||reopenPacket!==null}
           onClick={event=>void act("produce",event.currentTarget)}>Onaylı yerel üretimi dene</button>
         {approvalState==="kullanildi"&&!uncertainProduction&&<button type="button" className="astral-pill" disabled={Boolean(busy)}
           onClick={event=>void act("receipt",event.currentTarget)}>Var olan yerel makbuzu doğrula</button>}
+        {reopenMismatch&&<button type="button" className="astral-pill" disabled={Boolean(busy)}
+          onClick={event=>dropMismatchedReopen(event.currentTarget)}>Eşleşmeyen dosyayı bırak, seçimi koru</button>}
         {uncertainProduction&&<div role="group" aria-label="Yanıtı alınamayan üretim">
           <p>Üretimin son yanıtı doğrulanamadı. İş tamamlanmış olabilir; aynı işi yeniden başlatmadan sonucunu kontrol edebilirsin.</p>
           <button type="button" className="astral-pill" disabled={Boolean(busy)}
@@ -292,6 +323,9 @@ function ProductionEditor(props:Props|FixedProps){
         <dt>Makbuzdaki üretim ayrıntıları</dt><dd><ChoiceSummary options={proof.options}/></dd>
       </dl>
       <ul>{[...proof.files.keys()].map(name=><li key={name}><code>{name}</code></li>)}</ul>
+      <LocalPortraitCopyCheck key={proof.manifest} proof={proof} onObservation={setObservedCopies}/>
+      {review&&observedCopies===proof&&<LocalReceiptPortraitMesh selection={review.selection} proof={proof}/>}
+
       {review&&<details>
         <summary>Bu makbuzu daha sonra yeniden aç</summary>
         <p>Aynı öyküyü ve portre taslağını aç. Aşağıdaki karakter, çıktı adı ve makbuzdaki üretim ayrıntılarıyla seçimi hazırla.
@@ -302,8 +336,8 @@ function ProductionEditor(props:Props|FixedProps){
           <dt>Yerel inceleme kimliği</dt><dd><code>{review.approval}</code></dd>
         </dl>
         <p>Bu bilgiler yalnız bu makbuzu tanımlar; yeni onay vermez veya üretim başlatmaz.</p>
+        <LocalPortraitReopenExport review={review} proof={proof} copiesObserved={observedCopies===proof}/>
       </details>}
-      <LocalPortraitCopyCheck key={proof.manifest} proof={proof}/>
     </section>}
     {busy&&<p role="status">{busy}</p>}
     {error&&<p role="alert">{error}</p>}
