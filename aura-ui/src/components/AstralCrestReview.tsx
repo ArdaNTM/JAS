@@ -5,6 +5,7 @@ import AstralWorkshopSample from "./AstralWorkshopSample";
 import { astralSignals, type AstralSignalMode } from "./astralSignals";
 import { crestShapes, crestShapeLabel, type CrestShape } from "./astralCrestDesign";
 import { astralAppearanceName, type AstralAppearanceId } from "./astralAppearance";
+import { readSurfaceGallery as readCrestGallery } from "./astralSurfaceReading";
 import "./astral-crest-review.css";
 
 type View={shape:CrestShape;appearance:AstralAppearanceId};
@@ -38,7 +39,17 @@ export default function AstralCrestReview({applied,draft,onShape,comparison,onCo
       <AstralWorkshopSample value={sample} onChange={sample=>onComparison({...comparison,sample})} />
       <button type="button" className="astral-pill" aria-pressed={compact} onClick={()=>onComparison({ ...comparison, compact:!compact })}>Küçük önizleme</button>
     </div>
-    <div className="crest-review-pair" data-compact={compact}>
+    <p id={id+"-reading"} className="crest-activation-description">Örnekleri yukarı ve aşağı oklarla inceleyebilirsin. Tab ayar düğmelerine geçer.</p>
+    <div className="crest-review-pair" data-compact={compact} tabIndex={0} role="region"
+      aria-label="Biçim örnekleri" aria-describedby={id+"-reading"}
+      onFocus={event=>{
+        if(event.currentTarget.matches(":focus-visible")) readCrestGallery(event.currentTarget,"entering");
+      }}
+      onKeyDown={event=>{
+        if(event.target!==event.currentTarget||event.nativeEvent.isComposing
+          ||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+        if(readCrestGallery(event.currentTarget,event.key))event.preventDefault();
+      }}>
       {([{view:applied,kind:"applied",label:"Kullanılan"},{view:draft,kind:"draft",label:"Önizleme"}] as const).map(({view,kind,label})=>
         <figure key={kind} aria-label={label} data-review={kind} data-appearance={view.appearance} data-presence={sample}>
           <div className="crest-review-plate"><SovereignEmblem shape={view.shape} sample={sample}/></div>
