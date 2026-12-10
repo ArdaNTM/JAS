@@ -24,9 +24,14 @@ export default function AstralCrestReview({applied,draft,onShape,comparison,onCo
       <legend>Amblem biçimi</legend>
       {crestShapes.map(option=><label key={option.id} className="crest-profile-option" data-chosen={draft.shape===option.id}>
         <input type="radio" name={id+"-shape"} value={option.id} checked={draft.shape===option.id}
-          aria-labelledby={id+option.id+"-label"} aria-describedby={id+option.id+"-description"} onChange={()=>onShape(option.id)}/>
+          aria-labelledby={id+option.id+"-label"}
+          aria-describedby={id+option.id+"-description"+(applied.shape===option.id ? " "+id+option.id+"-applied" : "")}
+          onChange={()=>onShape(option.id)}/>
         <span><strong id={id+option.id+"-label"}>{option.label}</strong><small id={id+option.id+"-description"}>{option.description}</small></span>
-        {applied.shape===option.id && <span className="crest-profile-applied">Etkin</span>}
+        {applied.shape===option.id && <span className="crest-profile-applied">
+          <span aria-hidden="true">Etkin</span>
+          <span hidden id={id+option.id+"-applied"}>Şu anda kullanılan biçim.</span>
+        </span>}
       </label>)}
     </fieldset>
     <div className="crest-review-controls">
