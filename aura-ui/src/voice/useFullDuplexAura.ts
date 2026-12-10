@@ -286,9 +286,12 @@ export function useFullDuplexAura(
         // A matched voice event has proven this clip cannot play. Don't
         // tie the current conversation to its potentially delayed ACK.
         if (!cancelUnplayed?.(outcome)) return;
-        // An ACK can already have released a later clip even when this
-        // one did not start. Do not retire a reply in that case.
-        if (!acknowledged && acousticReplyScope && isCurrent()) onConfirmedClipRetirement?.(outcome);
+        // An ACK confirms submission, not playable samples. Let the bridge
+        // decide whether a later clip was dispatched before this exact audio
+        // failed. An acknowledged cut keeps its existing narrower policy.
+        if ((!acknowledged || outcome === "unavailable") && acousticReplyScope && isCurrent()) {
+          onConfirmedClipRetirement?.(outcome);
+        }
       };
     }) : undefined;
     if (onScheduled || signalScheduled || (earlyAdvance && acousticReplyScope)) {
@@ -507,6 +510,7 @@ export function useFullDuplexAura(
         const scopedAcousticPlayback = acousticCapture.current && scopedCutSession.current === id;
         const forgetSchedule = () => speechSchedules.current.delete(requestId);
         let naturallyEnded = false;
+        let actuallyScheduled = false;
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
         const receivedAt = performance.now();
         let audio: Blob;
@@ -553,6 +557,7 @@ export function useFullDuplexAura(
         orderedPlaybackRef.current = playback;
         void playback.enqueue(audio, timing => {
           if (!isCurrent()) return;
+          actuallyScheduled = true;
           forgetSchedule();
           setBrowserAudioScheduling(timing);
           measurement?.announce({
@@ -598,7 +603,8 @@ export function useFullDuplexAura(
           // remains only in that case, and must not qualify this voice turn.
           if (!naturallyEnded) replyContextClaims.current.retire(requestId, "unavailable");
           if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
-          acousticEchoUntil.current = performance.now() + 450;
+          // A clip that never reached Web Audio cannot create a new echo tail.
+          if (actuallyScheduled) acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
           setSpeaking(false);
           onSpeechStateRef.current?.("listening");
@@ -610,7 +616,8 @@ export function useFullDuplexAura(
           replyContextClaims.current.retire(requestId, "unavailable");
           measurement?.rejectBeforeStart?.("unavailable");
           if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
-          acousticEchoUntil.current = performance.now() + 450;
+          // A clip that never reached Web Audio cannot create a new echo tail.
+          if (actuallyScheduled) acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
           setSpeaking(false);
           setBrowserAudioScheduling(null);

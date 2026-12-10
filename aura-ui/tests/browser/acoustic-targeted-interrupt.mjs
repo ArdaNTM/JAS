@@ -22,6 +22,9 @@ const wait = async (probe, label) => {
 async function verify(negotiated, mode="interrupt") {
   const testObsoleteCutWarning = mode === "obsolete-cut-warning";
   const testFirstSynthesisFailure = mode.startsWith("first-synthesis-");
+  const testAcknowledgedAudioFailure = mode.startsWith("acknowledged-audio-");
+  const testDispatchedContinuation = mode === "acknowledged-audio-continuation";
+  const testMalformedAudio = mode === "acknowledged-audio-malformed";
   const invalidSynthesisAck = mode === "first-synthesis-bad-ack";
   const lateSynthesisError = mode === "first-synthesis-after-start";
   const releaseSynthesisError = Promise.withResolvers();
@@ -55,8 +58,8 @@ async function verify(negotiated, mode="interrupt") {
   const testBrief = mode === "brief" || testAcknowledgment;
   const firstUtterance = testAcknowledgment ? "Olur." : "Hayır.";
   const explanation = testAcknowledgment ? "Önce kısa bir örnekle başlayalım." : "O koşulda farklı çalışır.";
-  let releaseBoundary;
-  const proxy = testCommitted || testBrief || testFirstSynthesisFailure ? createServer((incoming, outgoing) => {
+  let releaseBoundary, releaseContinuation;
+  const proxy = testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure ? createServer((incoming, outgoing) => {
     if (incoming.url === "/api/assistant/respond/stream") {
       incoming.resume();
       handshakeCount++;
@@ -65,13 +68,14 @@ async function verify(negotiated, mode="interrupt") {
       });
       if (handshakeCount === 1) outgoing.on("close", () => { browserClosed = !outgoing.writableEnded; });
       const emit = delta => outgoing.write(JSON.stringify({ delta }) + "\n");
-      if (testFirstSynthesisFailure) {
+      if (testFirstSynthesisFailure || testAcknowledgedAudioFailure) {
         const terminal = () => outgoing.end(JSON.stringify({
           done:true, model:"fixture", finish_reason:"stop", voice_terminal:1,
         }) + "\n");
         if (handshakeCount === 1) {
           emit("Bu ilk cümle hazır. ");
           held = terminal;
+          releaseContinuation = () => emit("İkinci cümle geçerli. ");
         } else {
           emit("Yeni sesli yanıt hazır.");
           terminal();
@@ -106,7 +110,7 @@ async function verify(negotiated, mode="interrupt") {
     }
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput || testRejectQueued,
-      realWavDecode:testSignal || testHandoff || testClock || testExactLead || testAcknowledgment,
+      realWavDecode:testAcknowledgedAudioFailure || testSignal || testHandoff || testClock || testExactLead || testAcknowledgment,
       observeGraph:testGraphOnset,
       offlineTimeline:testClock ? (actualClockHandoff ? "clocked" : "legacy") : testExactLead ? "legacy" : undefined});
     const page = await context.newPage();
@@ -169,7 +173,7 @@ async function verify(negotiated, mode="interrupt") {
         assert.ok(body.live_voice && body.conversation_only);
         responseTurns.push(body.message);
         contexts.push(body.history);
-        if (testCommitted || testBrief || testFirstSynthesisFailure) {
+        if (testCommitted || testBrief || testFirstSynthesisFailure || testAcknowledgedAudioFailure) {
           assert.equal(await req.headerValue("x-aura-voice-terminal"), "1");
           return route.continue();
         }
@@ -260,6 +264,56 @@ async function verify(negotiated, mode="interrupt") {
     await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    const finishLastPlaying = () => page.evaluate(() => window.__voice.outputs.at(-1).onended());
+    if (testAcknowledgedAudioFailure) {
+      const firstAck = page.waitForResponse(r => r.url().endsWith("/api/speech/sessions/speak") && r.status() === 200);
+      await turn("İlk sesi dene.");
+      await (await firstAck).finished();
+      await wait(() => speeches.length === 1 && typeof held === "function", "first HTTP ACK in held stream");
+      // Ensure the application consumed both the header and body, not merely
+      // that the test framework observed the response at the transport edge.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      if (testDispatchedContinuation) {
+        releaseContinuation();
+        await wait(() => speeches.length === 2, "continuation dispatched under the first ACK");
+      }
+      const wav = amplitude => Buffer.from(makeCanonicalPcmWav(300, i => i % 2 ? amplitude : -amplitude)).toString("base64");
+      const checkpoint = performance.now();
+      await ready(speeches[0], testMalformedAudio ? "!" : wav(0));
+      await page.getByText(testMalformedAudio ? /ses verisi okunamadı/ : /tamamen sessizdi/u).first().waitFor();
+      if (testDispatchedContinuation || process.argv.includes("--expect-old-acknowledged-audio-failure")) {
+        await delay(500);
+        assert.equal(browserClosed,false,"already-dispatched continuation (or stock bug) leaves the stream open");
+        assert.equal(await starts(),0,"the failed clip never starts");
+        if (testDispatchedContinuation) {
+          await ready(speeches[1],wav(750));
+          await page.waitForFunction(() => window.__voice.sources === 1);
+          await finishLastPlaying();
+          assert.deepEqual(cuts,[]);
+          console.log("PASS acknowledged first audio failure: dispatched continuation remains eligible.");
+        } else {
+          console.log("BASELINE acknowledged first audio failure: model still pending after the 500 ms checkpoint.");
+        }
+        held();
+      } else {
+        await wait(() => browserClosed,"confirmed failed first audio retires model without terminal");
+        await page.getByText("İlk yanıt sesi oynatılamadı.",{ exact:true }).first().waitFor();
+        console.log("Held synthetic model transport retired after rejected audio in "
+          + Math.round(performance.now()-checkpoint) + " ms (not voice latency).");
+        await ready(speeches[0], wav(700));
+        assert.equal(await starts(),0,"stale replacement cannot revive consumed first ticket");
+        await turn("Yeni turu dene.");
+        await wait(() => speeches.length === 2,"next utterance reaches synthesis");
+        assert.deepEqual(contexts,[[],[]],"unplayed first clip contributes no dialogue context");
+        await ready(speeches[1],wav(750));
+        await page.waitForFunction(() => window.__voice.sources === 1);
+        assert.deepEqual(cuts,[]);
+        console.log("PASS acknowledged first audio failure: held stream retired and fresh turn played.");
+      }
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      return;
+    }
     if (testFirstSynthesisFailure) {
       const firstFailed = page.waitForResponse(r => r.url().endsWith("/api/speech/sessions/speak")
         && r.status() === (invalidSynthesisAck ? 200 : 503));
@@ -641,7 +695,6 @@ async function verify(negotiated, mode="interrupt") {
       console.log("PASS committed native terminal: short reply scheduled while real loopback transport EOF is held.");
       return;
     }
-    const finishLastPlaying = () => page.evaluate(() => window.__voice.outputs.at(-1).onended());
     if (testBrief) {
       await turn(testAcknowledgment ? "Kısa bir örnek verir misin?" : "Bu her koşulda çalışır mı?");
       await wait(() => typeof held === "function", "real loopback stream is holding its explanation");
@@ -954,6 +1007,8 @@ if (process.argv.includes("--first-synthesis-failure-only") ||
   await verify(true, "playback-wake");
 } else if (process.argv.includes("--warm-only")) {
   await verify(true, "warm");
+} else if (process.argv.includes("--acknowledged-audio-failure-only")) {
+  for (const mode of ["acknowledged-audio-silent", "acknowledged-audio-malformed", "acknowledged-audio-continuation"]) await verify(true, mode);
 } else if (process.argv.includes("--acknowledgment-only")) {
   await verify(true, "acknowledgment");
 } else if (process.argv.includes("--brief-only")) {
