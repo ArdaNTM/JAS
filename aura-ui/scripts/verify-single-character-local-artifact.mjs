@@ -5,6 +5,7 @@ import {mkdir,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
 import {join,resolve} from "node:path";
 import {tmpdir} from "node:os";
 import {pathToFileURL} from "node:url";
+import {verifyDerinPreview} from "./lib/verify-inspected-derin-preview.mjs";
 import {pngChunk} from "../tests/fixtures/portrait-docket-png.mjs";
 const origin=new URL(process.env.AURA_PREVIEW_URL);
 assert.equal(origin.protocol,"http:");assert.equal(origin.hostname,"127.0.0.1");
@@ -54,7 +55,7 @@ const draft=Buffer.from(JSON.stringify({surum:2,portreler:[actorPortrait]}));
 const json=(name,buffer)=>({name,buffer,mimeType:"application/json"});
 const {chromium}=await import(pathToFileURL(process.env.AURA_BROWSER_MODULE).href);
 const browser=await chromium.launch({executablePath:process.env.AURA_BROWSER_EXECUTABLE,headless:true,
-  args:["--no-sandbox","--disable-background-networking","--mute-audio"]});
+  args:["--no-sandbox","--disable-background-networking","--mute-audio","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
 const scratch=await mkdtemp(join(tmpdir(),"character-pick-regression-"));
 const duplicate=join(scratch,"copy","karakter.png"), altered=join(scratch,"changed","karakter.glb");
 try {
@@ -80,6 +81,12 @@ try {
         };
         URL.createObjectURL=blob=>{const url=make(blob);if(blob.type==="image/png")stats.made.push(url);return url;};
         URL.revokeObjectURL=url=>{if(stats.made.includes(url))stats.retired.push(url);revoke(url);};
+        const statCanvas=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(kind,options){
+          if (kind==="webgl2" || kind==="webgl")
+            return statCanvas.call(this,kind,{...options,preserveDrawingBuffer:true});
+          return statCanvas.call(this,kind,options);
+        };
         navigator.mediaDevices.getUserMedia=()=>{throw Error("No hardware in the offline character fixture");};
       });
       await page.route("**/*",route=>{
@@ -143,6 +150,9 @@ try {
       await assets.setInputFiles(delivery);
       await verify.press("Enter");
       await output.getByRole("status").getByText(/Üç yerel dosyanın izleri eşleşti/u).waitFor();
+      await verifyDerinPreview(page,panel,output,glb,width===1280,
+        async()=>{await assets.setInputFiles([delivery[0],altered,delivery[2]]);},
+        async()=>{await assets.setInputFiles(delivery);await verify.press("Enter");});
       const displayed=await output.getByRole("img").evaluate(async item=>{
         await item.decode();return [item.src,item.naturalWidth,item.naturalHeight,item.width,item.height];
       });

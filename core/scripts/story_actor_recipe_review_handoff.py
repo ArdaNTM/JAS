@@ -116,12 +116,8 @@ def paeth(left: int, up: int, corner: int) -> int:
     return up if b <= c else corner
 
 
-def pixel_signature(raw: bytes) -> str:
-    """Normalize bounded decoded pixels, not file or compression bytes.
-
-    This is a conservative duplicate check, not an assertion that the file
-    is a genuine camera view. Raw exact bytes still have their own pin.
-    """
+def bounded_still_rows(raw: bytes):
+    """Yield the actual decoded scanlines and channel counts after the PNG scope check."""
     width, height = still_dimensions(raw)
     parts = list(png_chunks(raw))
     channels = 3 if parts[0][1][9] == 2 else 4
@@ -135,7 +131,6 @@ def pixel_signature(raw: bytes) -> str:
         raise ValueError("Yerel PNG pikselleri çözülemedi.") from error
     need(len(decoded) == bound and stream.eof and not stream.unused_data and not stream.unconsumed_tail,
          "PNG piksel akışı izinli boyut ve sonla eşleşmiyor.")
-    pixels = hashlib.sha256()
     prev = bytearray(row_bytes)
     for number in range(height):
         start = number * (row_bytes + 1)
@@ -157,6 +152,14 @@ def pixel_signature(raw: bytes) -> str:
                 corner = prev[i - channels] if i >= channels else 0
                 row[i] = (row[i] + paeth(left, prev[i], corner)) & 255
         prev = row
+        yield row, channels
+
+
+def pixel_signature(raw: bytes) -> str:
+    """Compare bounded decoded pixels, without asserting a genuine camera view."""
+    pixels = hashlib.sha256()
+    for row, channels in bounded_still_rows(raw):
+        width = len(row) // channels
         if channels == 3:
             rgba = bytearray(b"\xff" * (width * 4))
             rgba[0::4], rgba[1::4], rgba[2::4] = row[0::3], row[1::3], row[2::3]

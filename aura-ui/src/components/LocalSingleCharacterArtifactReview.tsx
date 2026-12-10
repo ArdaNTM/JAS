@@ -1,6 +1,8 @@
 import {useId,useLayoutEffect,useRef,useState} from "react";
 import LocalSingleCharacterAngleReview from "./LocalSingleCharacterAngleReview";
 import LocalCharacterRevisionReview from "./LocalCharacterRevisionReview";
+import LocalInspectedDerinPreview from "./LocalInspectedDerinPreview";
+import {eligibleDerinPreview} from "../spatial/inspectedDerinPreview";
 import {CHARACTER_REVIEW_FILE,inspectCharacterArtifactReceipt,inspectCharacterArtifacts,
   selectCharacterArtifactFiles,type CharacterArtifactReceipt,type CharacterArtifactReview} from "../spatial/singleCharacterArtifactReview";
 
@@ -30,6 +32,7 @@ function ReviewEditor({actor,label,storySha,id,close}:{
   const selection=useRef<HTMLInputElement>(null);
   const lease=useRef({revision:0,waiting:false});
   useLayoutEffect(()=>{selection.current?.focus();return ()=>{lease.current.revision++;};},[]);
+  const interactiveFile=proof&&receipt&&eligibleDerinPreview(receipt,proof) ? files.find(file=>file.name==="karakter.glb") : undefined;
   let eligibility="";
   if(receipt&&files.length){
     try{selectCharacterArtifactFiles(files,receipt);}
@@ -89,7 +92,7 @@ function ReviewEditor({actor,label,storySha,id,close}:{
         }} />
       </label>
       <p><code>karakter.blend</code>, <code>karakter.glb</code> ve <code>karakter.png</code> dosyalarını birlikte seç.
-        Blender ve GLB dosyaları çalıştırılmaz veya 3B olarak açılmaz.</p>
+        Karşılaştırma Blender’ı çalıştırmaz veya kendiliğinden 3B görünüm açmaz.</p>
       {eligibility&&<p role="alert">{eligibility}</p>}
       <button type="button" className="astral-pill" disabled={!files.length||Boolean(eligibility)} aria-disabled={Boolean(busy)||undefined}
         onClick={()=>void check("files")}>Üç yerel dosyayı karşılaştır</button>
@@ -97,6 +100,7 @@ function ReviewEditor({actor,label,storySha,id,close}:{
     {busy&&<p role="status">{busy==="receipt"?"Yerel bildirim izi hesaplanıyor…":"Dosya izleri ve PNG denetleniyor…"}</p>}
     {error&&<p role="alert">{error}</p>}
     {proof&&receipt&&<>
+      {interactiveFile&&<LocalInspectedDerinPreview file={interactiveFile} receipt={receipt} proof={proof}/>}
       <CharacterStill label={label} proof={proof}/>
       <LocalSingleCharacterAngleReview receipt={receipt} front={proof} label={label}/>
       <LocalCharacterRevisionReview receipt={receipt} primary={proof} label={label}/>
