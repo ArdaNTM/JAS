@@ -89,6 +89,13 @@ yeni onay istemez. Makbuz hazır değilse aynı doğrulamayı daha sonra
 tekrarlayabilirsin. Ekranı daha önce kapattıysan aynı inceleme kimliğini
 elle bağla ve mevcut makbuzu doğrula.
 
+Doğrulanan makbuzdaki yerel dosyaları ayrı seçimlerde de karşılaştırabilirsin.
+Her dosya adının yalnız son karşılaştırma sonucu bu makbuz açıkken tutulur;
+yeniden seçilen bir dosya önceki sonucunu değiştirir. Tam eşleşme, dosyaların
+seçildikleri andaki baytlarını gösterir, diskteki kopyaları izlemeye devam
+etmez. Dosya baytları ya da yolları sonuçta saklanmaz. Temizleme, makbuz
+değişimi veya ekranı kapatma sonuçları siler; yeni üretim başlatılmaz.
+
 İş sırası başka klasöre taşındığında:
 
     python core/scripts/story_portrait_roster_review.py dogrula \

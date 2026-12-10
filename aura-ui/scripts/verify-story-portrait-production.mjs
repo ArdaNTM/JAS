@@ -50,7 +50,8 @@ function realGlb(bytes){
   return JSON.parse(bytes.subarray(20,20+size).toString("utf8"));
 }
 try {
-  for(const [index,width] of [390,1280].entries()){
+  const stockCopyReset=process.argv.includes("--stock-copy-reset");
+  for(const [index,width] of (stockCopyReset?[390]:[390,1280]).entries()){
     const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",
       hasTouch:width===390,forcedColors:width===390?"active":"none"});
     const errors=[],outside=[],writes=[];
@@ -412,17 +413,56 @@ try {
       const copies=result.getByRole("region",{name:"Yerel paket kopyalarını karşılaştır",exact:true});
       const picker=copies.getByLabel("Makbuzla karşılaştırılacak yerel dosyaları seç",{exact:true});
       const allBefore=writes.length;
-      await picker.setInputFiles(files);
-      await copies.getByRole("status").getByText("Makbuzdaki bütün dosyalar bayt düzeyinde aynı.",{exact:true}).waitFor();
+      await picker.setInputFiles(files.slice(0,2));
+      await copies.getByRole("status").getByText("2 aynı, 0 farklı, 3 seçilmedi. Bütün paket eşleşmiş sayılmaz.",{exact:true}).waitFor();
+      await picker.setInputFiles(files.slice(2));
+      if(stockCopyReset){
+        await copies.getByRole("status").getByText("3 aynı, 0 farklı, 2 seçilmedi. Bütün paket eşleşmiş sayılmaz.",{exact:true}).waitFor();
+        assert.equal(await copies.getByText("Makbuzla aynı",{exact:true}).count(),3);
+        assert.equal(writes.length,allBefore);
+        console.log("STOCK 390: a second local file selection discards two still-relevant matches from the first.");
+        continue;
+      }
+      await copies.getByRole("status").getByText("Makbuzdaki bütün dosyalar seçildikleri anda bayt düzeyinde aynıydı.",{exact:true}).waitFor();
       assert.equal(await copies.getByText("Makbuzla aynı",{exact:true}).count(),5);
       const altered={...files[0],buffer:Buffer.concat([files[0].buffer,Buffer.from("changed")])};
       await picker.setInputFiles([altered]);
-      await copies.getByRole("status").getByText("0 aynı, 1 farklı, 4 seçilmedi. Bütün paket eşleşmiş sayılmaz.",{exact:true}).waitFor();
+      await copies.getByRole("status").getByText("4 aynı, 1 farklı, 0 seçilmedi. Bütün paket eşleşmiş sayılmaz.",{exact:true}).waitFor();
       assert.equal(await copies.getByText("Makbuzdan farklı",{exact:true}).count(),1);
-      assert.equal(await copies.getByText("Seçilmedi",{exact:true}).count(),4);
+      await picker.setInputFiles([{...altered,name:"ilgisiz.glb"}]);
+      await copies.getByRole("alert").getByText(/yalnız makbuzdaki özgün dosya adlarını/iu).waitFor();
+      assert.equal(await copies.getByText("Makbuzdan farklı",{exact:true}).count(),1,"rejected selection keeps last accepted comparison");
+      await picker.setInputFiles([files[0]]);
+      await copies.getByRole("status").getByText("Makbuzdaki bütün dosyalar seçildikleri anda bayt düzeyinde aynıydı.",{exact:true}).waitFor();
+      assert.equal(await copies.getByText("Makbuzla aynı",{exact:true}).count(),5);
       assert.equal(writes.length,allBefore,"browser copy checks do not submit any requests");
       await copies.getByRole("button",{name:"Dosya seçimini temizle",exact:true}).press("Enter");
-      assert.equal(await copies.getByText("Makbuzdan farklı",{exact:true}).count(),0);
+      assert.equal(await copies.getByText("Makbuzla aynı",{exact:true}).count(),0);
+      await picker.setInputFiles([files[1]]);
+      await copies.getByRole("status").getByText("1 aynı, 0 farklı, 4 seçilmedi. Bütün paket eşleşmiş sayılmaz.",{exact:true}).waitFor();
+      const clearCopies=copies.getByRole("button",{name:"Dosya seçimini temizle",exact:true});
+      await page.evaluate(name=>{
+        const original=File.prototype.arrayBuffer;
+        File.prototype.arrayBuffer=async function(){
+          if(this.name===name)await new Promise(resolve=>{window.__releaseTestPortraitCopy=resolve;});
+          return original.call(this);
+        };
+        window.__restoreTestPortraitCopy=()=>{File.prototype.arrayBuffer=original;};
+      },files[0].name);
+      try {
+        await picker.setInputFiles([files[0]]);
+        await page.waitForFunction(()=>typeof window.__releaseTestPortraitCopy==="function");
+        assert.equal(await picker.isDisabled(),true,"another picker is disabled while hashing");
+        await clearCopies.press("Enter");
+        await page.evaluate(()=>window.__releaseTestPortraitCopy());
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await copies.getByText("Makbuzla aynı",{exact:true}).count(),0,"cleared promise cannot restore an old label");
+        assert.equal(await picker.isEnabled(),true);
+      } finally { await page.evaluate(()=>window.__restoreTestPortraitCopy()); }
+      await picker.setInputFiles([files[1]]);
+      await copies.getByRole("status").getByText("1 aynı, 0 farklı, 4 seçilmedi. Bütün paket eşleşmiş sayılmaz.",{exact:true}).waitFor();
+      assert.equal(writes.length,allBefore,"multi-step comparisons and clear never submit requests");
+
     }
 
     const alterStory=Buffer.concat([story,Buffer.from("\n")]);
@@ -476,13 +516,21 @@ try {
     assert.equal(await execute.isDisabled(),true);
     assert.deepEqual((await observe()).packages,damaged.packages,"rejected readback does not repair or rewrite the damaged package");
     assert.equal((await fixtureDamage(false)).status(),200);
+    if(artifactRoot){
+      const readAgain=writes.length;
+      await receiptButton.click();
+      await result.getByText(/mevcut yerel paket tekrar doğrulandı; yeni üretim yapılmadı/u).waitFor();
+      const copies=result.getByRole("region",{name:"Yerel paket kopyalarını karşılaştır",exact:true});
+      assert.equal(await copies.getByText("Makbuzla aynı",{exact:true}).count(),0,"restored receipt cannot inherit discarded labels");
+      assert.deepEqual(writes.slice(readAgain),[{path:api+"/makbuz",body:selected}]);
+    }
     const final=await observe();
     assert.deepEqual(final.packages,produced.packages);
     assert.equal(final.blender_starts,produced.blender_starts);
     assert.deepEqual(final.outputs,produced.outputs);
     assert.deepEqual([errors,outside],[[],[]]);
     await context.close();
-    console.log(`PASS ${width}: ${width===1280?"33 cast / 9 rooms → 1 actor + 1 room, ":""}${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
+    console.log(`PASS ${width}: ${width===1280?"33 cast / 9 rooms → 1 actor + 1 room, ":""}${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt, successive copy checks and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
   }
 } finally { await browser.close(); }
 

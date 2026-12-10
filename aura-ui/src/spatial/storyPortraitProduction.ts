@@ -236,6 +236,20 @@ async function checkedProof(path:"uret"|"makbuz",review:PortraitProductionReview
 }
 
 export type PortraitCopyResult=Readonly<{name:string;state:"aynı"|"farklı"|"seçilmedi"}>;
+export type PortraitCopySnapshot=Readonly<{proof:PortraitProductionProof;rows:readonly PortraitCopyResult[]}>;
+export function mergePortraitCopySnapshot(
+  proof:PortraitProductionProof, prior:PortraitCopySnapshot|null, latest:readonly PortraitCopyResult[],
+):PortraitCopySnapshot {
+  // A new check reports "seçilmedi" for files outside its explicit local
+  // selection. Only a file actually checked this time replaces its last result.
+  const current=new Map(latest.map(row=>[row.name,row.state]));
+  const last=new Map(prior?.proof===proof?prior.rows.map(row=>[row.name,row.state]):[]);
+  return {proof,rows:[...proof.files.keys()].map(name=>{
+    const checked=current.get(name);
+    return {name,state:checked&&checked!=="seçilmedi"?checked:(last.get(name)??"seçilmedi")};
+  })};
+}
+
 const COPY_ASSET_MAX=48_000_000;
 const COPY_MANIFEST_MAX=64_000;
 const COPY_TOTAL_MAX=120_000_000;
