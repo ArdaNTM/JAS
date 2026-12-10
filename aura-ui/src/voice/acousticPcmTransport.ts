@@ -22,13 +22,30 @@ export const ACOUSTIC_CAPTURE_DEADLINE_MS = 1300;
 type TransportClock = { arm: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
   clear: (handle: ReturnType<typeof setTimeout>) => void };
 
+const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const BASE64_BYTES = Uint8Array.from(BASE64_ALPHABET, char => char.charCodeAt(0));
+const ASCII_DECODER = new TextDecoder();
+
+/** Encode directly from bytes without intermediate binary strings or spread arguments. */
 export function pcmWireFrame(frame: AcousticPcmFrame): { pcm_base64: string; end: boolean } {
   const view = new Uint8Array(frame.frames);
-  let binary = "";
-  for (let offset = 0; offset < view.length; offset += 4096) {
-    binary += String.fromCharCode(...view.subarray(offset, offset + 4096));
+  const bytes = new Uint8Array(Math.ceil(view.length / 3) * 4);
+  let i = 0, j = 0;
+  for (; i + 2 < view.length; i += 3) {
+    const a = view[i], b = view[i + 1], c = view[i + 2];
+    bytes[j++] = BASE64_BYTES[a >>> 2];
+    bytes[j++] = BASE64_BYTES[((a & 3) << 4) | (b >>> 4)];
+    bytes[j++] = BASE64_BYTES[((b & 15) << 2) | (c >>> 6)];
+    bytes[j++] = BASE64_BYTES[c & 63];
   }
-  return { pcm_base64: btoa(binary), end: frame.end };
+  if (i < view.length) {
+    const a = view[i], hasSecond = i + 1 < view.length, b = hasSecond ? view[i + 1] : 0;
+    bytes[j++] = BASE64_BYTES[a >>> 2];
+    bytes[j++] = BASE64_BYTES[((a & 3) << 4) | (b >>> 4)];
+    bytes[j++] = hasSecond ? BASE64_BYTES[(b & 15) << 2] : 61;
+    bytes[j] = 61;
+  }
+  return { pcm_base64: ASCII_DECODER.decode(bytes), end: frame.end };
 }
 
 export function checkedPcmBatch(

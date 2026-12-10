@@ -65,6 +65,11 @@ async function run(mode) {
       const offeredSession = data.session_id;
       assert.equal(offeredSession,session);
       const batch=path.endsWith("batch"), rows=batch?data.frames:[data];
+      for(const row of rows) {
+        const pcm=Buffer.from(row.pcm_base64,"base64");
+        const id=Math.round(pcm.readFloatLE()*100);
+        assert.equal(row.pcm_base64,Buffer.from(new Float32Array(1600).fill(id/100).buffer).toString("base64"));
+      }
       sizes.push(rows.length);
       assert.equal(data.confirmed,true,"continuous local acoustic capture renews the lease even for single frames");
       if (singleCase && offeredSession === heldSession && !batch && rows[0].end) {

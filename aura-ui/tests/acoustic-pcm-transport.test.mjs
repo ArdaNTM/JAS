@@ -314,3 +314,40 @@ test("PCM payload carries only audio and boundary, never estimated age or playba
   assert.equal(result.end,true);
   assert.deepEqual(Buffer.from(result.pcm_base64,"base64"),Buffer.from(part.frames));
 });
+
+test("wire encoding is byte-exact and canonical for padding, full frames, and opaque float bits", () => {
+  for (const length of [0, 1, 2, 3, 4, 5, 6, 255, 256, 257, 4095, 4096, 4097, 6400, 6401, 6402]) {
+    const bytes = Uint8Array.from({ length }, (_, i) => (253 * i + length) & 255);
+    const end = length % 2 === 0;
+    const wire = pcmWireFrame({ ...frame(0, end), frames: bytes.buffer });
+    assert.deepEqual(wire, { pcm_base64: Buffer.from(bytes).toString("base64"), end });
+    assert.deepEqual(Buffer.from(wire.pcm_base64, "base64"), Buffer.from(bytes));
+  }
+  const floats = Float32Array.of(0, -0, -1.25, 1.25, Math.fround(0.001), Number.NaN, Number.POSITIVE_INFINITY);
+  assert.equal(pcmWireFrame({ ...frame(0), frames: floats.buffer }).pcm_base64, Buffer.from(floats.buffer).toString("base64"));
+});
+
+test("a held return and packed final preserve chronological acoustic bytes and only the old wire keys", async () => {
+  const release = [], sent = [];
+  let now = 0;
+  const samples = [-1.25, -0, 0.125, 1.25].map(value => new Float32Array(1600).fill(value).buffer);
+  const queue = orderedAcousticPcmTransport({ maxBatch:3, isCurrent:() => true, now:() => now,
+    onFault:assert.fail, send:rows => new Promise(resolve => {
+      sent.push(rows.map(pcmWireFrame));
+      release.push(resolve);
+    }),
+  });
+  for (let i = 0; i < samples.length; i++) {
+    now = i * 100;
+    queue.push({ ...frame(now, i === samples.length - 1), frames:samples[i] });
+  }
+  assert.deepEqual(sent.map(rows => rows.length), [1]);
+  release.shift()();
+  await tick();
+  assert.deepEqual(sent.map(rows => rows.length), [1, 3]);
+  assert.deepEqual(sent.flat(), samples.map((buf, i) => ({
+    pcm_base64:Buffer.from(buf).toString("base64"), end:i === samples.length - 1,
+  })));
+  release.shift()();
+  await tick();
+});
