@@ -258,10 +258,9 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
     returnTo.current = null;
     if (!button || !panel) return;
     button.focus({ preventScroll: true });
-    const pane = panel.getBoundingClientRect();
-    const item = button.getBoundingClientRect();
-    if (item.bottom > pane.bottom - 4) panel.scrollTop += item.bottom - pane.bottom + 5;
-    else if (item.top < pane.top + 4) panel.scrollTop += item.top - pane.top - 5;
+    // A wrapping shortcut can be taller than the zoomed disclosure. Keep
+    // its leading words visible rather than aligning the bottom of its box.
+    keepAstralWorkspaceFocus(panel);
   }, [surface]);
   const linksID = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
