@@ -192,6 +192,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "aura-ui" / "scripts" / "local-acoustic-endpoint-evidence.mjs",
         ROOT / "aura-ui" / "scripts" / "lib" / "local-acoustic-endpoint-evidence.mjs",
         ROOT / "aura-ui" / "scripts" / "verify-live-voice-core.mjs",
+        ROOT / "aura-ui" / "scripts" / "verify-first-reply-graph.mjs",
         ROOT / "aura-ui" / "tests" / "acoustic-endpoint-evidence.test.mjs",
         ROOT / "aura-ui" / "tests" / "helpers" / "acoustic-endpoint-evidence-fixtures.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "acoustic-native-endpoint.mjs",
@@ -292,6 +293,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "core" / "scripts" / "install_nirvana_voice_models.py",
         ROOT / "core" / "scripts" / "kokoro_tts_mcp.py",
         ROOT / "aura-ui" / "public" / "aura-pcm-worklet.js",
+        ROOT / "aura-ui" / "public" / "aura-first-reply-graph.js",
         ROOT / "aura-ui" / "public" / "recovery.html",
         ROOT / "aura-ui" / "public" / "aura-recovery.css",
         # Ship the license notices and source digests with local glyph assets.

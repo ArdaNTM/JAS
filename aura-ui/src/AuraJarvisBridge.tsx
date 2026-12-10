@@ -22,7 +22,7 @@ type AuraJarvisBridgeProps = {
   requestId?: number;
   replyIdentity?: string | null;
   onStatus?: (status: ReplyStatus, errorMessage?: string, degraded?: boolean, owner?: string | null) => void;
-  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: (evidence?: FirstReplyScheduleEvidence) => void, onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void, acousticReplyScope?: string, onConfirmedClipRetirement?: (outcome: ReplyBeforeStartOutcome) => void, registerPendingRetirement?: (retire: PendingVoiceClipRetirement) => void) => Promise<boolean>;
+  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: (evidence?: FirstReplyScheduleEvidence) => void, onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void, acousticReplyScope?: string, onConfirmedClipRetirement?: (outcome: ReplyBeforeStartOutcome) => void, registerPendingRetirement?: (retire: PendingVoiceClipRetirement) => void, onGraphSignal?: (ms: number) => void) => Promise<boolean>;
   stopSessionSpeech?: (expectedSessionId?: string) => Promise<void>;
   replyProbe?: ConversationReplyProbe;
   onReplyTiming?: (probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => void;
@@ -167,7 +167,10 @@ export default function AuraJarvisBridge({
               abort.abort();
             }
           } : undefined,
-          replyProbe?.acousticCapture ? silentRetirement.add : undefined);
+          replyProbe?.acousticCapture ? silentRetirement.add : undefined,
+          firstSegment && replyProbe?.acousticCapture ? ms => {
+            if (speechEnabled()) replyTiming?.observeFirstGraphSignal(ms);
+          } : undefined);
           if (!speechEnabled()) { mark("interrupted"); playbackOutcome?.("cut"); return; }
           if (!accepted) throw new Error("Ses oturumu bu yanıtı oynatamadı.");
         } catch (error) {

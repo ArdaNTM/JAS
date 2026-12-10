@@ -105,3 +105,21 @@ test("cancelled, rejected, and not negotiated first clips cannot leave independe
     assert.equal(acousticTimingReceipt(latest()), null);
   }
 });
+
+test("graph-local onset is scoped independently and never exported as physical latency", () => {
+  const { tracker, reach, latest } = simulateFirstClip();
+  reach(205, () => tracker.observeFirstGraphSignal(Number.NaN));
+  reach(207, () => tracker.observeFirstGraphSignal(50));
+  reach(208, () => tracker.observeFirstGraphSignal(999));
+  reach(210, tracker.confirmSpeech);
+  reach(220, tracker.observeFirstPlaybackEnd);
+  assert.equal(latest().acoustic.observedFirstPlayback.graphSignalMs, 50);
+  reach(230, tracker.completeText);
+  tracker.qualifyPlayback();
+  const receipt = acousticTimingReceipt(latest());
+  assert.equal(receipt.cihaz_olcumu, false);
+  assert.ok(!JSON.stringify(receipt).includes('graphSignal'));
+  tracker.cancel();
+  assert.equal(latest().acoustic.observedFirstPlayback.graphSignalMs, 50);
+  assert.equal(acousticTimingReceipt(latest()), null);
+});

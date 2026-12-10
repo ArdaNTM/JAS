@@ -20,6 +20,7 @@ type FirstReplyPlaybackTiming = Readonly<{
   signalOffsetMs?: number;
   plannedLeadMs?: number;
   skippedLeadInMs?: number;
+  graphSignalMs?: number;
 }>;
 
 export type AcousticReplyTiming = {
@@ -160,6 +161,11 @@ export function observeConversationReply(
     confirmSpeech() {
       milestone("firstSpeechResponseMs", timing?.firstSpeechDispatchMs ?? null);
       publishPlaybackEvidence();
+    },
+    observeFirstGraphSignal(ms: number) {
+      if (cancelled || playbackRejected || !firstClip || !exactFirstScheduled
+        || firstClip.graphSignalMs !== undefined || !Number.isFinite(ms) || ms < 0 || ms > 8_100) return;
+      firstClip = { ...firstClip, graphSignalMs: ms };
     },
     observeFirstPlaybackEnd() {
       if (cancelled || playbackRejected) return;

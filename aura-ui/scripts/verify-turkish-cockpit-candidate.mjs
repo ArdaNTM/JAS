@@ -291,6 +291,13 @@ async function main() {
     }
 
     await runFixture("kokpit",checks,{},{});
+    await runFixture("ilk-yanit-grafigi",[
+      {id:"ilk-sinyal-yerel-grafik",path:ownScripts+"verify-first-reply-graph.mjs",
+       expects:/PASS OfflineAudioContext:/,fact:"Yalnız tarayıcı grafiğindeki sentetik sinyal ölçülür; sessiz veya geç bağlanan ses ölçüm üretmez."},
+      {id:"ilk-sinyal-aura-arayuzu",path:ownTest+"acoustic-targeted-interrupt.mjs",args:["--graph-onset-only"],
+       expects:/PASS exact Turkish first reply: loaded native Worklet matched/,
+       fact:"İlk yerel Türkçe ses sinyali ayrı gösteriliyor; tam yanıt makbuzu veya fiziksel zaman iddiası olmaz."},
+    ],{},{AURA_REVIEW_BUILD_DIR:testDist});
     for(const width of [390,1280]){
       await runFixture("piper-sira-"+width,[{
         id:"ses-bildirimden-once-"+width,path:ownTest+"verified-piper-foreground-cockpit.mjs",

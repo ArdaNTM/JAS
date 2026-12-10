@@ -136,7 +136,7 @@ export function useFullDuplexAura(
   const locallyAppliedInterrupts = useRef(createSpeechRequestTracker());
   const delivery = useRef(createReplyAudioDelivery());
   const speechSchedules = useRef(new Map<string, { announce: (evidence: FirstReplyScheduleEvidence) => void; rejectBeforeStart?: (outcome: ReplyBeforeStartOutcome) => void;
-    acousticReplyScope?: string; firstAcousticClip?: boolean }>());
+    acousticReplyScope?: string; firstAcousticClip?: boolean; graphSignal?: (ms: number) => void }>());
   const scopedCutSession = useRef<string | null>(null);
   const latestSpeechRequest = useRef<string | null>(null);
   const playingSpeechRequest = useRef<string | null>(null);
@@ -231,6 +231,7 @@ export function useFullDuplexAura(
     onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void,
     acousticReplyScope?: string, onConfirmedClipRetirement?: (outcome: ReplyBeforeStartOutcome) => void,
     registerPendingRetirement?: (retire: PendingVoiceClipRetirement) => void,
+    onGraphSignal?: (ms: number) => void,
   ): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
@@ -296,6 +297,7 @@ export function useFullDuplexAura(
         rejectBeforeStart,
         acousticReplyScope: earlyAdvance ? acousticReplyScope : undefined,
         firstAcousticClip: earlyAdvance && Boolean(onScheduled && acousticReplyScope),
+        graphSignal: earlyAdvance && onScheduled && acousticReplyScope ? onGraphSignal : undefined,
       });
     }
     function revoke() {
@@ -551,6 +553,9 @@ export function useFullDuplexAura(
           inspectLocalPcm: acousticCapture.current,
           acousticReplyScope: measurement?.acousticReplyScope,
           firstAcousticClip: measurement?.firstAcousticClip,
+          onGraphSignal: measurement?.graphSignal ? ms => {
+            if (isCurrent()) measurement.graphSignal?.(ms);
+          } : undefined,
           prefetchNextReply: acousticCapture.current || conversationRef.current }).then(() => {
           release();
           forgetSchedule();
@@ -691,7 +696,7 @@ export function useFullDuplexAura(
         // One silent output context, owned by this explicit confirmed
         // attempt only. Never delay readiness or the input permission on it.
         openingOutput = new OrderedAudioPlayback();
-        void openingOutput.prepare().catch(() => undefined);
+        void openingOutput.prepare(true).catch(() => undefined);
       }
       if (confirmedHeadset && (!autoConversation || wakeMode !== false || !isHeadsetLoopback(window.location.href, API_BASE))) {
         throw new LocalVoiceStartError("Kulaklıkla araya girme yalnızca karşılıklı yerel sohbette kullanılabilir.");
