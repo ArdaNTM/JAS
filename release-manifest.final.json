@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T01:15:01.565122+00:00",
-  "git_commit": "50b79c8f5d6118dca960b9ed0e3ddbab3c2afcfc",
+  "generated_at": "2026-12-10T01:42:16.111416+00:00",
+  "git_commit": "50b460a5720e27b009a40629cc15c9383e37d0bd",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7b819b4e95495e6b86e9afe8a41f11d2c0cd6a910b3138604be025db00c96f3f",
-  "file_count": 1277,
+  "release_digest": "sha256:87a3180e0785cdf29040515f2765d9b52efe9a503076a67ecceef8b26fbd6c55",
+  "file_count": 1280,
   "files": [
     {
       "path": ".gitattributes",
@@ -2526,7 +2526,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "387cdb8b5b0995b8a512e6312d6befef9a4e1ebcce5cc6076d5cd095960a3b4a"
+      "sha256": "f6251372294da73264a3989dc002400940ba60a820cebc51a45f51372b075917"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2627,6 +2627,14 @@
     {
       "path": "core/scripts/story_actor_recipe_review_handoff.py",
       "sha256": "152f1b44f5534bf7d30d9ce664b26a598d146ced39e6716985bd090308a1c047"
+    },
+    {
+      "path": "core/scripts/story_actor_review/review.gd",
+      "sha256": "7f9a9aa68c53585c2ceb24f4b1860b9e0cab000776168a06fca945bbef90d723"
+    },
+    {
+      "path": "core/scripts/story_actor_review_launch.py",
+      "sha256": "83a27dcdc4fe1bf9d939aa640e09135f926ada47f402237f8cbb718c1d1cc5fa"
     },
     {
       "path": "core/scripts/story_bench_blender.py",
@@ -4899,6 +4907,10 @@
     {
       "path": "core/tests/verify_story_actor_recipe_review_handoff_native.py",
       "sha256": "59df86194cc77f7b66fa5bc140dfac114e8f060d732ea1ad3cd3c1dbb8a47085"
+    },
+    {
+      "path": "core/tests/verify_story_actor_review_controls_native.py",
+      "sha256": "e7959c9d7cb022de2cfbb7156d4d18168d5f65849620baf722b2fee7f42502ad"
     },
     {
       "path": "core/tests/verify_story_ear_finish_blender.py",

@@ -1,0 +1,204 @@
+"""Exercise the actual detached Derin review entry, Godot signals and mesh vertices."""
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+CORE = Path(__file__).resolve().parents[1]
+SCRIPT = CORE / "scripts" / "story_actor_review_launch.py"
+sys.path.insert(0, str(SCRIPT.parent))
+from story_actor_godot_preview import ASSETS, OVERLAY_LEAF, encode
+from story_actor_recipe_preflight import MORPHS
+from story_actor_review_launch import MODEL, PROJECT_ROOT, checked_engine, stage, verify
+
+MARK = "AURA_DERIN_GODOT_KONTROL "
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def inventory(root):
+    assert set(p.name for p in root.iterdir()) == PROJECT_ROOT
+    return {p.name: (p.stat().st_size, p.stat().st_ino, p.stat().st_mtime_ns, sha(p)) for p in root.iterdir()}
+
+
+def call(args, result_root, tag, expect=0, message=None, env=None):
+    outcome = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", timeout=115, env=env)
+    (result_root / (tag + ".log")).write_text(outcome.stdout + outcome.stderr, encoding="utf-8")
+    assert outcome.returncode == expect, (tag, outcome.returncode, outcome.stdout, outcome.stderr)
+    assert "SCRIPT ERROR:" not in outcome.stderr + outcome.stdout, tag
+    if message:
+        assert message in outcome.stdout + outcome.stderr, (tag, outcome.stdout, outcome.stderr)
+    if expect:
+        assert MARK not in outcome.stdout
+        if expect == 1:
+            assert "Godot Engine" not in outcome.stdout, f"{tag}: verifier should refuse before starting engine"
+    return outcome.stdout
+
+
+def analyze(stdout, approval):
+    rows = [line.removeprefix(MARK) for line in stdout.splitlines() if line.startswith(MARK)]
+    assert len(rows) == 1
+    record = json.loads(rows[0])
+    assert record["plan_sha256"] == approval
+    assert record["glb_sha256"] == ASSETS[MODEL][1]
+    assert record["yerel_onizleme"] is True and record["sahne_kaydi"] is False
+    assert record["sinyaller"] == 11 and record["notr_koseler"] == 10256
+    assert set(record["kontroller"]) == MORPHS
+    assert record["yuz_merkezi"][2] > record["beden_merkezi"][2]
+    cameras = record["onceki_kadraj"], record["uc_ceyrek_kadraj"]
+    assert abs(cameras[0][0]) < 0.0001 and cameras[1][0] < -0.1
+    for where in cameras:
+        assert where[2] > record["yuz_merkezi"][2] + 0.3
+    projected = record["yuz_izdusumu_on"], record["yuz_izdusumu_sol"]
+    assert projected[0] != projected[1]
+    for view in projected:
+        assert len(view) == 8
+        assert all(len(point) == 2 and all(math.isfinite(value) and 0.1 < value < 0.9 for value in point) for point in view)
+        # Native projected facial area isn't a single screen point.
+        xs, ys = zip(*view)
+        assert max(xs) - min(xs) > .20 and max(ys) - min(ys) > .19
+    assert sum(abs(a[0] - b[0]) for a,b in zip(*projected)) > .2
+    for morph, change in record["kontroller"].items():
+        assert type(change["degisen_kose"]) is int and 500 < change["degisen_kose"] < 3000, (morph, change)
+        assert .001 < change["en_buyuk_metre"] < .015, (morph, change)
+    for pair in ("cheekSquint","eyeBlink","mouthSmile"):
+        sides = [record["kontroller"][pair+direction]["etki_merkezi_x"] for direction in ("Left", "Right")]
+        assert sides[0] * sides[1] < 0 and abs(sides[0] - sides[1]) > .015, (pair, sides)
+    return record
+
+
+def verify_cases(args):
+    chosen = args.ayrik.absolute()
+    out = args.cikti.absolute()
+    assert chosen != out and chosen not in out.parents and out not in chosen.parents
+    out.mkdir(mode=0o700, exist_ok=False)
+    initial = inventory(chosen)
+    directory_before = chosen.stat()
+    approved = sha(chosen / OVERLAY_LEAF)
+    engine, _ = checked_engine(args.godot, args.motor_onayi)
+    python = [sys.executable, "-B", str(SCRIPT)]
+    read_flags = ["--godot", str(engine), "--motor-onayi", args.motor_onayi, "--kanit"]
+    base = [*python, *read_flags]
+    def invoke(path, pin, tag, **options):
+        return call([*base, "--ayrik", str(path), "--onay", pin], out, tag, **options)
+
+    first = analyze(invoke(chosen, approved, "01-yerel-sinyaller"), approved)
+    second = analyze(invoke(chosen, approved, "02-ayni-sinyaller"), approved)
+    assert first == second, "two engine launches from the same three leaves must not persist a pose"
+    assert inventory(chosen) == initial
+
+    # The fixture directory is separate and disposable. The approved inputs
+    # are not mutated even for invalid-case testing.
+    with tempfile.TemporaryDirectory(prefix="yerel-deneme-", dir=out) as isolated:
+        sandbox = Path(isolated)
+        staging = sandbox / "paket"
+        shutil.copytree(chosen, staging)
+        original = (staging / OVERLAY_LEAF).read_bytes()
+        invoke(staging, "0" * 64, "ret-plan-izi", expect=1, message="kesin yerel dosya izi")
+        wrong = json.loads(original)
+        for tag, edit in (
+            ("farkli-rol", lambda data: data.update(karakter="gece-ardic")),
+            ("farkli-profil", lambda data: data.update(politika_sha256="1" * 64)),
+            ("uretim-yetkisi", lambda data: data.update(uretim_yetkisi=True)),
+            ("ek-kamera", lambda data: data.update(kamera="kanit-disi")),
+            ("ek-mimik", lambda data: data["inceleme"]["mimikler"].append("differentMorph")),
+            ("baska-dilim", lambda data: data["hedef_baglami"].update(sahne_kimligi="p0001-cati")),
+            ("degisen-olcu", lambda data: data["glb"].update(bayt=1)),
+        ):
+            edited = copy.deepcopy(wrong)
+            edit(edited)
+            (staging / OVERLAY_LEAF).write_bytes(encode(edited))
+            invoke(staging, sha(staging / OVERLAY_LEAF), "ret-" + tag, expect=1)
+        (staging / OVERLAY_LEAF).write_bytes(original)
+        extra = staging / "fazladan.gd"
+        extra.write_text("extends SceneTree\n")
+        invoke(staging, approved, "ret-ek-proje-icerigi", expect=1, message="izin listesi")
+        extra.unlink()
+        (staging / "project.godot").write_bytes((chosen / "project.godot").read_bytes() + b"\n")
+        invoke(staging, approved, "ret-degisen-yapi", expect=1, message="kesin yerel dosya izi")
+        shutil.copyfile(chosen / "project.godot", staging / "project.godot")
+        (staging / MODEL).unlink()
+        (staging / MODEL).symlink_to(chosen / MODEL)
+        invoke(staging, approved, "ret-baglanti", expect=1, message="normal")
+        (staging / MODEL).unlink()
+        shutil.copyfile(chosen / MODEL, staging / MODEL)
+        with (staging / MODEL).open("r+b") as candidate:
+            candidate.seek(-1, os.SEEK_END)
+            value = candidate.read(1)
+            candidate.seek(-1, os.SEEK_END)
+            candidate.write(bytes([value[0] ^ 1]))
+        invoke(staging, approved, "ret-degisen-model", expect=1, message="kesin yerel dosya izi")
+
+        # Wrong explicit binary pin/unsafe named non-native script never
+        # becomes executable from a detached package.
+        call([*python, "--godot", str(engine), "--motor-onayi", "2" * 64, "--kanit",
+              "--ayrik", str(chosen), "--onay", approved], out, "ret-motor-izi", expect=1, message="motor izi")
+        call([*python, *read_flags, "--ayrik", str(chosen), "--onay", approved],
+             out, "ret-yazilamaz-paket-konumu", expect=1, message="ayrık paketin içine",
+             env={**os.environ,"TMPDIR":str(chosen),"TEMP":str(chosen),"TMP":str(chosen)})
+        not_engine = sandbox / "godot-sahte"
+        not_engine.write_text("#!/bin/sh\nexit 0\n")
+        not_engine.chmod(0o700)
+        call([*python, "--godot", str(not_engine), "--motor-onayi", sha(not_engine), "--kanit",
+              "--ayrik", str(chosen), "--onay", approved], out, "ret-motor-bicimi", expect=1, message="motor izi")
+        # Fault injected after Python verification, in a disposable runtime
+        # stage only. Godot itself must reject the changed model buffer or plan
+        # without opening a viewport and without emitting a successful report.
+        broken = sandbox / "calisma"
+        broken.mkdir()
+        import story_actor_review_launch as launch_scope
+        legitimate_script = launch_scope.REVIEWER
+        untrusted_script = sandbox / "degistirilen-review.gd"
+        untrusted_script.write_bytes(legitimate_script.read_bytes() + b" ")
+        try:
+            launch_scope.REVIEWER = untrusted_script
+            try:
+                stage(verify(chosen, approved), broken)
+            except ValueError as exc:
+                assert "kesin yerel dosya izi" in str(exc)
+            else:
+                raise AssertionError("değiştirilmiş ilk taraf inceleyici başlamamalı")
+            assert not list(broken.iterdir())
+        finally:
+            launch_scope.REVIEWER = legitimate_script
+        stage(verify(chosen, approved), broken)
+        fixed = [str(engine), "--headless", "--audio-driver", "Dummy", "--path", str(broken),
+                 "--script", "res://review.gd", "--", approved, "kanit"]
+        path = broken / MODEL
+        with path.open("r+b") as payload:
+            payload.seek(-100, os.SEEK_END)
+            last = payload.read(1)
+            payload.seek(-100, os.SEEK_END)
+            payload.write(bytes([last[0] ^ 1]))
+        call(fixed, out, "motor-ret-degisen-tampon", expect=2, message="Kesin Derin paketi")
+        shutil.copyfile(chosen / MODEL, path)
+        (broken / OVERLAY_LEAF).write_bytes(original+b"\n")
+        call(fixed, out, "motor-ret-degisen-plan", expect=2, message="Kesin Derin paketi")
+        assert set(p.name for p in broken.iterdir())==PROJECT_ROOT|{"review.gd"}
+
+    assert inventory(chosen) == initial
+    directory_after = chosen.stat()
+    assert (directory_before.st_ino,directory_before.st_mtime_ns)==(directory_after.st_ino,directory_after.st_mtime_ns)
+    out.joinpath("godot-mimik-kontrolu.json").write_bytes(encode(first))
+    print("AURA_ONE_REVIEW_CONTROLS_NATIVE_OK:", approved, first["glb_sha256"], "7 mimik, 11 sinyal, 2 kadraj, 3 kaynak değişmedi")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--ayrik", required=True, type=Path)
+    cli.add_argument("--godot", required=True, type=Path)
+    cli.add_argument("--motor-onayi", required=True)
+    cli.add_argument("--cikti", required=True, type=Path)
+    verify_cases(cli.parse_args())
