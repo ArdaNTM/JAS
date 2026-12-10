@@ -46,6 +46,7 @@ function VoiceDiagnosticDisclosure({ title, View }: { title:string; View:Compone
 
 const LocalModelView=deferredDiagnostic(()=>import("./LiveVoiceDiagnostics"));
 const LocalReceiptView=deferredDiagnostic(()=>import("./LocalAcousticComparison"));
+export const DeferredAcousticTurnTrace=deferredDiagnostic(()=>import("./LocalAcousticTurnTrace"));
 export const DeferredLocalTtsBenchmark=deferredDiagnostic(()=>import("./LocalTtsBenchmark"));
 
 export default function DeferredVoiceDiagnostics() {

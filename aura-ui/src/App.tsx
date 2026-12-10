@@ -99,6 +99,7 @@ import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import { useFullDuplexAura } from "./voice/useFullDuplexAura";
 import FullDuplexPanel from "./FullDuplexPanel";
+import type { AcousticTurnTrace } from "./voice/acousticTurnTrace";
 import type { AcousticReplyCapture, ConversationReplyProbe, ConversationReplyTiming } from "./voice/conversationReplyTiming";
 import AuraJarvisBridge from "./AuraJarvisBridge";
 import { useTaskEvents } from "./hooks/useTaskEvents";
@@ -326,6 +327,11 @@ export default function App() {
   const [replyProbe, setReplyProbe] = useState<ConversationReplyProbe>();
   const [voiceReplyNotice, setVoiceReplyNotice] = useState<string | null>(null);
   const [replyMeasurement, setReplyMeasurement] = useState<{ probe: ConversationReplyProbe; timing: ConversationReplyTiming } | null>(null);
+  const [turnTraceMeasurement, setTurnTraceMeasurement] = useState<{ probe: ConversationReplyProbe; trace: AcousticTurnTrace } | null>(null);
+  const handleTurnTrace = useCallback((probe: ConversationReplyProbe, trace: AcousticTurnTrace) => {
+    if (activeReplyId.current !== probe.replyId || visibleReplyProbeRef.current !== probe) return;
+    setTurnTraceMeasurement({ probe, trace });
+  }, []);
   const handleReplyTiming = useCallback((probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => {
     if (activeReplyId.current !== probe.replyId || visibleReplyProbeRef.current !== probe) return;
     setReplyMeasurement(timing ? { probe, timing } : null);
@@ -592,7 +598,10 @@ export default function App() {
     && replyProbe?.replyId === activeReplyId.current ? replyProbe : undefined;
   visibleReplyProbeRef.current = validReplyProbe;
   const visibleReplyTiming = validReplyProbe && replyMeasurement?.probe === validReplyProbe ? replyMeasurement.timing : null;
+  const visibleTurnTrace = validReplyProbe && validReplyProbe === turnTraceMeasurement?.probe
+    ? turnTraceMeasurement.trace : null;
   useEffect(() => {
+    setTurnTraceMeasurement(current => fullDuplex.conversationActive && current?.probe.sessionId === fullDuplex.sessionId ? current : null);
     setReplyProbe(current => fullDuplex.conversationActive && current?.sessionId === fullDuplex.sessionId ? current : undefined);
     setReplyMeasurement(current => fullDuplex.conversationActive && current?.probe.sessionId === fullDuplex.sessionId ? current : null);
   }, [fullDuplex.conversationActive, fullDuplex.sessionId]);
@@ -1086,6 +1095,7 @@ export default function App() {
       setLocalAcousticReplay(undefined);
     }
     activeReplyId.current = replyId;
+    setTurnTraceMeasurement(null);
     setReplyMeasurement(null);
     setReplyProbe(origin === "live" && fullDuplex.sessionId
       ? { replyId, sessionId: fullDuplex.sessionId, acceptedAt, ...(acousticCapture ? { acousticCapture } : {}) }
@@ -1955,7 +1965,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
-        </section><ChatTranscript turns={visibleChatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} outputEnabled={speechEnabled}
+        </section><ChatTranscript turns={visibleChatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} turnTrace={visibleTurnTrace} outputEnabled={speechEnabled}
           conversationStartBlocked={blocked || micCapturing || continuousMicBusy}
           persistentCaptureStop={Boolean(capture)} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
@@ -1974,6 +1984,6 @@ export default function App() {
         tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
-    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} replyIdentity={activeReplyId.current} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} stopSessionSpeech={(sessionId) => fullDuplex.interrupt(false, sessionId)} sessionActive={fullDuplex.active} speechSessionId={fullDuplex.sessionId} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} onPrivateModelActivity={handlePrivateModelActivity} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} onVoiceLimit={handleVoiceLimit} onVoiceIncomplete={handleVoiceIncomplete} onVoiceContextReady={handleVoiceContextReady} localAcousticReplay={localAcousticReplay?.replyId === activeReplyId.current ? localAcousticReplay : undefined} />
+    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} replyIdentity={activeReplyId.current} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} stopSessionSpeech={(sessionId) => fullDuplex.interrupt(false, sessionId)} sessionActive={fullDuplex.active} speechSessionId={fullDuplex.sessionId} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} onPrivateModelActivity={handlePrivateModelActivity} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} onTurnTrace={handleTurnTrace} onVoiceLimit={handleVoiceLimit} onVoiceIncomplete={handleVoiceIncomplete} onVoiceContextReady={handleVoiceContextReady} localAcousticReplay={localAcousticReplay?.replyId === activeReplyId.current ? localAcousticReplay : undefined} />
   </>;
 }

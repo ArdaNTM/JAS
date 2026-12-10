@@ -34,7 +34,9 @@ def work():
     trace("ready")
     reply({"ready": True})
     for line in sys.stdin:
-        text = json.loads(line)["text"]
+        request = json.loads(line)
+        text = request["text"]
+        ticket = request.get("native_reply_ticket")
         trace("synthesize")
         if text == "Bekle":
             Path(sys.argv[2]).write_text(str(pid), encoding="utf-8")
@@ -45,8 +47,35 @@ def work():
         with wave.open(output, "wb") as stream:
             stream.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
             stream.writeframes(struct.pack("<h", 300) * 1024)
-        reply({"audio_base64": base64.b64encode(output.getvalue()).decode("ascii"),
-               "mime_type": "audio/wav", "pid": pid})
+        result = {"audio_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+                  "mime_type": "audio/wav", "pid": pid}
+        if ticket is not None:
+            result["native_reply_ticket"] = ticket
+        if text == os.getenv("PIPER_STANDIN_FLUSH_TEXT", "Kesilecek") and (gate := os.getenv("PIPER_STANDIN_FLUSH_GATE")):
+            result.update({"voice_profile": "antalia", "provider": "piper", "synthetic_voice": True})
+            sys.stdout.write("{")
+            sys.stdout.flush()
+            trace("reply-prefix")
+            while not Path(gate).exists():
+                time.sleep(.002)
+            mode = Path(gate).read_text(encoding="utf-8")
+            if mode == "error":
+                result = {"error": "fixture-piper-error", "native_reply_ticket": ticket}
+            elif mode == "wrong-ticket":
+                result["native_reply_ticket"] = "0" * 24
+            elif mode == "wrong-profile":
+                result["voice_profile"] = "different"
+            elif mode == "broken":
+                sys.stdout.write("cannot resume JSON}\n")
+                sys.stdout.flush()
+                continue
+            sys.stdout.write(json.dumps(result)[1:] + "\n")
+            sys.stdout.flush()
+            trace("reply-finished")
+            if mode == "duplicate":
+                reply(result)
+        else:
+            reply(result)
 
 
 async def serve():
@@ -63,6 +92,18 @@ async def serve():
     worker = PiperWorker((sys.executable, "-u", __file__, "worker", sys.argv[2]),
                          recover_warm_after_cut=os.getenv("PIPER_STANDIN_RECOVER_WARM") == "1",
                          activate_on_handle=os.getenv("PIPER_STANDIN_BOOT") == "1")
+
+    if (gate := os.getenv("PIPER_STANDIN_RELEASE_ON_FLUSH_CANCEL")) and hasattr(worker, "_reuse_after_cancelled_flush"):
+        preserve = worker._reuse_after_cancelled_flush
+
+        async def release_cancelled_wire(process, progress, wire, *, gate=gate):
+            # The fake subprocess waited to flush the remainder until the
+            # parent actually observed its first byte and cancellation.
+            if progress.writing:
+                Path(gate).touch()
+            return await preserve(process, progress, wire)
+
+        worker._reuse_after_cancelled_flush = release_cancelled_wire
 
     if gate := os.getenv("PIPER_STANDIN_RECOVERY_REAP_GATE"):
         actual_dispose = worker._dispose

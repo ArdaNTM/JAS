@@ -18,11 +18,18 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       close() { this.closed = true; }
     }
-    class FixtureContext {
+    class FixtureContext extends EventTarget {
       constructor(options) {
+        super();
         this.sampleRate = options?.sampleRate ?? 16000;
         this.fixtureOutput = options?.sampleRate === undefined;
-        if (this.fixtureOutput) stats.outputContexts++;
+        if (this.fixtureOutput) {
+          stats.outputContexts++;
+          stats.suspendOutput = () => {
+            this.state = "suspended";
+            this.dispatchEvent(new Event("statechange"));
+          };
+        }
         this.state = this.fixtureOutput && holdOutputResume ? "suspended" : "running";
         this.currentTime = 0;
         this.destination = {};
@@ -125,8 +132,6 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
           },
           stop() { stats.stoppedSources++; if (native) native.stop(owner.currentTime); } };
       }
-      addEventListener() {}
-      removeEventListener() {}
       async close() {
         this.state = "closed";
         if (this.fixtureOutput) stats.outputCloses++;
