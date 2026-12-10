@@ -19,11 +19,11 @@ sys.path.insert(0, str(SCRIPT.parent))
 from story_actor_godot_preview import ASSETS, OVERLAY_LEAF, encode
 from story_actor_recipe_preflight import MORPHS
 from story_actor_review_launch import (
-    CENTRAL_MOUTH_LEAF, IRIS_LEAF, IRIS_MODEL_SHA, MODEL, MOUTH_LEAF, MOUTH_PROFILES, PROJECT_ROOT,
-    checked_engine, stage, verify,
+    CENTRAL_MOUTH_LEAF, HAIR_BYTES, HAIR_LEAF, HAIR_SHA, IRIS_LEAF, IRIS_MODEL_SHA, MODEL, MOUTH_LEAF, MOUTH_PROFILES, PROJECT_ROOT,
+    checked_engine, read_hair_trial, stage, verify,
 )
 
-RUNTIME_LEAVES = {"review.gd", "pose_memory.gd", "closeup_views.gd", "iris_trial.gd", "mouth_trial.gd"}
+RUNTIME_LEAVES = {"review.gd", "pose_memory.gd", "closeup_views.gd", "iris_trial.gd", "mouth_trial.gd", "hair_trial.gd"}
 
 MARK = "AURA_DERIN_GODOT_KONTROL "
 
@@ -220,6 +220,61 @@ def mouth_failures(mouth, baseline, chosen, approved, engine, base, out, sandbox
          message="sabit Derin dudak denemesi", env=env)
 
 
+def exercise_hair(chosen, out, approved, engine, base, candidate, baseline):
+    before = local_stamp(candidate)
+    assert candidate.name == HAIR_LEAF and before[0] == HAIR_BYTES and before[-1] == HAIR_SHA
+    flags = [*base, "--ayrik", str(chosen), "--onay", approved, "--sac-deneme"]
+    first = analyze(call([*flags, str(candidate)], out, "08-ayni-poz-ayri-sac"), approved)
+    second = analyze(call([*flags, str(candidate)], out, "09-tekrar-ayni-poz-ayri-sac"), approved)
+    assert first == second
+    evidence = first.pop("sac_deneme")
+    assert first == baseline
+    assert evidence == {
+        "ayni_ag_ve_iskelet": True, "ayni_iki_kamera": True, "ayni_mimik_ve_gecmis": True,
+        "geri_donus_ayni_malzeme": True, "gorsel_kabul": False, "ilk_gorunum_ozgun": True,
+        "png_sha256": HAIR_SHA,
+    }
+    call([*flags, str(candidate), "--dudak-deneme", str(candidate)], out, "ret-sac-dudak-birlikte", expect=2)
+    call([*flags, str(candidate), "--sac-deneme", str(candidate)], out, "ret-iki-sac-secimi", expect=2)
+    with tempfile.TemporaryDirectory(prefix="sac-secimi-", dir=out) as isolated:
+        tmp = Path(isolated)
+        wrong = tmp / "baska-ad.png"
+        shutil.copyfile(candidate, wrong)
+        call([*flags, str(wrong)], out, "ret-sac-yanlis-ad", expect=1, message="sabit adlı PNG")
+        variant = tmp / HAIR_LEAF
+        shutil.copyfile(candidate, variant)
+        with variant.open("r+b") as file:
+            file.seek(-100, os.SEEK_END)
+            value = file.read(1)
+            file.seek(-100, os.SEEK_END)
+            file.write(bytes([value[0] ^ 1]))
+        call([*flags, str(variant)], out, "ret-sac-degisen-kimlik", expect=1, message="kesin yerel dosya izi")
+        call([*flags, str(chosen / HAIR_LEAF)], out, "ret-sac-paket-ici", expect=1, message="paketinin dışında")
+
+        checked = verify(chosen, approved)
+        stage_root = tmp / "motor"
+        stage_root.mkdir(mode=0o700)
+        stage(checked, stage_root, hair_trial=read_hair_trial(candidate, checked))
+        assert set(p.name for p in stage_root.iterdir()) == PROJECT_ROOT | RUNTIME_LEAVES | {HAIR_LEAF}
+        assert sha(stage_root / HAIR_LEAF) == HAIR_SHA
+        own = tmp / "ortam"
+        own.mkdir(mode=0o700)
+        env = {**os.environ, **dict.fromkeys(("XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
+                                             "HOME", "APPDATA", "LOCALAPPDATA"), str(own))}
+        native_flags = [str(engine), "--headless", "--audio-driver", "Dummy", "--path", str(stage_root),
+                        "--script", "res://review.gd", "--", approved, "kanit"]
+        shutil.copyfile(variant, stage_root / HAIR_LEAF)
+        call([*native_flags, "sac-denemesi"], out, "motor-ret-degisen-sac", expect=2,
+             message="sabit Derin saç çizgisi denemesi", env=env)
+        assert analyze(call(native_flags, out, "motor-sac-varsayilanda-haric", env=env), approved) == baseline
+        (stage_root / HAIR_LEAF).unlink()
+        call([*native_flags, "sac-denemesi"], out, "motor-ret-eksik-sac", expect=2,
+             message="sabit Derin saç çizgisi denemesi", env=env)
+    assert before == local_stamp(candidate)
+    out.joinpath("godot-sac-cizgisi-gecisi.json").write_bytes(encode(evidence))
+    print("AURA_DERIN_HAIR_SWITCH_OK:", HAIR_SHA, "aynı rig, iki açı, yedi mimik ve geçmiş")
+
+
 def verify_cases(args):
     chosen = args.ayrik.absolute()
     out = args.cikti.absolute()
@@ -238,7 +293,9 @@ def verify_cases(args):
     first = analyze(invoke(chosen, approved, "01-yerel-sinyaller"), approved)
     second = analyze(invoke(chosen, approved, "02-ayni-sinyaller"), approved)
     assert first == second, "two engine launches from the same three leaves must not persist a pose"
-    assert "optik_deneme" not in first and "dudak_deneme" not in first, "original launch must not load optional assets"
+    assert not {"optik_deneme", "dudak_deneme", "sac_deneme"} & first.keys(), "original launch must not load optional assets"
+    if args.sac_deneme is not None:
+        exercise_hair(chosen, out, approved, engine, base, args.sac_deneme.absolute(), first)
     mouths = {}
     for pick, leaf in ((args.dudak_deneme, MOUTH_LEAF), (args.merkez_dudak_deneme, CENTRAL_MOUTH_LEAF)):
         if pick is None:
@@ -490,4 +547,5 @@ if __name__ == "__main__":
     cli.add_argument("--optik-deneme", type=Path)
     cli.add_argument("--dudak-deneme", type=Path)
     cli.add_argument("--merkez-dudak-deneme", type=Path)
+    cli.add_argument("--sac-deneme", type=Path)
     verify_cases(cli.parse_args())
