@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createServer } from "vite";
-import { finishVoiceAtLimit } from "../src/voice/replySpeechSelection.mjs";
+import { finishVoiceAtLimit, witnessedAcousticListSpeech } from "../src/voice/replySpeechSelection.mjs";
 import * as statuses from "../src/voice/liveVoiceStatus.ts";
 import * as replacement from "../src/voice/replacementVoiceTurn.ts";
 import { observeLiveReplyContext } from "../src/voice/replyContextClaims.ts";
@@ -27,7 +27,7 @@ function mount(api, streamSpeech, presentation, win, props, recorder) {
     "./voice/replacementVoiceTurn": replacement,
     "./voice/earlyReplySpeech": streamSpeech,
     "./voice/speechPresentation": presentation,
-    "./voice/replySpeechSelection.mjs": { finishVoiceAtLimit },
+    "./voice/replySpeechSelection.mjs": { finishVoiceAtLimit, witnessedAcousticListSpeech },
     "./voice/conversationReplyTiming": { observeConversationReply },
     "./voice/replyAudioDelivery": { observeReplyAudioBatch },
     "./voice/replyContextClaims": { observeLiveReplyContext },
@@ -420,4 +420,49 @@ test("a verified limited acoustic turn keeps only an exact complete first yes or
   const first="Bu yanıt tamamlandı. ";
   assert.deepEqual(finishVoiceAtLimit(first+"Hayır.",first.length,true),
     {completePrefix:first.trimEnd(),segments:[]});
+});
+
+test("acoustic list consumes only witnessed Turkish items and keeps exact LF or CRLF offsets", () => {
+  for (const [newline, indent, punctuation] of [["\n", "", "."], ["\r\n", "   ", ")"]]) {
+    const messages = Array.from({length:11}, (_, i) => `Numaralı bölümü sesli aktarıyoruz ${"ş".repeat(i+2)}.`);
+    const labels = messages.map((message, i) => `${indent}${i+1}${punctuation} **${message}**`);
+    const raw = labels.join(newline) + newline + `${indent}12${punctuation} **Bitmemiş`;
+    let cursor = null, consumed = 0;
+    for (let i=0; i<messages.length; i++) {
+      const sealed = witnessedAcousticListSpeech(raw.slice(consumed), cursor);
+      assert.equal(sealed?.text, messages[i]);
+      assert.equal(sealed?.consumed, labels[i].length + newline.length);
+      consumed += sealed.consumed;
+      cursor = sealed.next;
+      assert.deepEqual(cursor,{prefix:`${indent}${i+2}${punctuation}`});
+    }
+    assert.equal(witnessedAcousticListSpeech(raw.slice(consumed),cursor), null);
+  }
+});
+
+test("numbered inheritance rejects an unproved start or a changed, nested or unfinished peer", () => {
+  const text = "İkinci güvenli madde.";
+  const row = `2. **${text}**\n`;
+  assert.equal(witnessedAcousticListSpeech(row+"3. **Devam",null), null);
+  const witness = witnessedAcousticListSpeech("1. **Birinci güvenli madde.**\n"+ row+"3. **Devam");
+  assert.deepEqual(witness.next,{prefix:"2."});
+  for (const bad of [row+"4. **Eksik",row+"3) **Uymuyor",row+"  3. **İç içe",row+"3.",
+    "\n"+row+"3. **Yeniden",row+"3.\nYeni paragraf","2. **Henüz bitmedi\n3. **Devam",
+    "2. **Bir cümle. Bir başkası.**\n3. **Devam"]) {
+    assert.equal(witnessedAcousticListSpeech(bad,witness.next),null,bad);
+  }
+  assert.equal(witnessedAcousticListSpeech(row+"3. **Devam",witness.next)?.text,text);
+});
+
+test("length-limited numbered continuation preserves witnessed prefix without a peer fragment", () => {
+  const first="1. **Birinci güvenli madde.**\n";
+  const second="2. **İkinci güvenli madde.**\n";
+  const third="3. **Tamamlanmamış bölüm";
+  const witness=witnessedAcousticListSpeech(first+second+third);
+  assert.deepEqual(finishVoiceAtLimit(first+second+third,first.length,true,witness.next), {
+    completePrefix:(first+second).trimEnd(),segments:["İkinci güvenli madde."],
+  });
+  assert.deepEqual(finishVoiceAtLimit(first+second+third,first.length,true), {
+    completePrefix:first.trimEnd(),segments:[],
+  });
 });
