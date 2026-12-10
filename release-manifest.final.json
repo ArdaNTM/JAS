@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T03:41:28.049650+00:00",
-  "git_commit": "ead4f770b0521dbe73e328ad81c03d83beb29ffd",
+  "generated_at": "2026-12-10T04:11:17.605044+00:00",
+  "git_commit": "679f9c1e8ef29088244959eb6f3997ab4f401a0e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8818276f04b0ff1814764289c796e652feb42efe03066bf7202afd6b9e294cb1",
+  "release_digest": "sha256:874d4a504d89a306955eb3be385b6e0e4cabcb1ac90409f9b896599dbf41569d",
   "file_count": 1278,
   "files": [
     {
@@ -182,7 +182,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "fbfbdb9bcc723482c0ab9afd263c190fb79f6c071cd694092f6283821cb87f30"
+      "sha256": "a6f8379d61bc978ad013be1b18e9c509d892cfdda48dcab2735eebde7911883a"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -506,7 +506,7 @@
     },
     {
       "path": "aura-ui/src/components/astralWorkspaceVisibility.ts",
-      "sha256": "9de4852c53c40793b20d3f21438781d9d6b61f8abc96a898ccc643f39d33b274"
+      "sha256": "cde50a621a1a784df2978403b2c856f507b0933f75995122bfa1ae81bb2bbfd6"
     },
     {
       "path": "aura-ui/src/components/AuraVoiceComposer.tsx",
