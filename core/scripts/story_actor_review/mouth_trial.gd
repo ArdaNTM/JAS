@@ -4,11 +4,16 @@ extends RefCounted
 const LEAF := "res://derin-dudak-denemesi.glb"
 const SHA := "38797363b204d3fa0850128d94a2b44a863ac10734d978353c4eb5e9993e1984"
 const BYTES := 30616596
+const CENTRAL_LEAF := "res://derin-merkez-dudak-denemesi.glb"
+const CENTRAL_SHA := "d030426ee5a200977feac7e40583b4cd71eacc7066b784de0b5c9ff6c31454f5"
+const CENTRAL_BYTES := 30616616
 const CORRECTIVE := "auraLipSealCorrective"
 const LEVELS := 16
 const DISPLAYED_SHAPES := 7
 const BODY_VERTICES := 10256
 
+var source_pin:=""
+var is_central:=false
 var target:MeshInstance3D
 var original:ArrayMesh
 var enabled:=false
@@ -20,11 +25,13 @@ var position_delta:=PackedVector3Array()
 var normal_indices:=PackedInt32Array()
 var normal_delta:=PackedVector3Array()
 
-func prepare(body:MeshInstance3D, exact_bytes:PackedByteArray)->bool:
-    if target!=null or not body.mesh is ArrayMesh or exact_bytes.size()!=BYTES:
+func prepare(body:MeshInstance3D, exact_bytes:PackedByteArray, central:bool=false)->bool:
+    var pinned:=CENTRAL_SHA if central else SHA
+    var exact_size:=CENTRAL_BYTES if central else BYTES
+    if target!=null or not body.mesh is ArrayMesh or exact_bytes.size()!=exact_size:
         return false
     var hash:=HashingContext.new()
-    if hash.start(HashingContext.HASH_SHA256)!=OK or hash.update(exact_bytes)!=OK or hash.finish().hex_encode()!=SHA:
+    if hash.start(HashingContext.HASH_SHA256)!=OK or hash.update(exact_bytes)!=OK or hash.finish().hex_encode()!=pinned:
         return false
     var retained:=body.mesh as ArrayMesh
     if not valid_surface(retained,DISPLAYED_SHAPES):
@@ -41,6 +48,8 @@ func prepare(body:MeshInstance3D, exact_bytes:PackedByteArray)->bool:
     detached.free()
     if not valid:
         return false
+    source_pin=pinned
+    is_central=central
     target=body
     original=retained
     return true

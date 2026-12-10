@@ -49,3 +49,11 @@ alma geçmişi değişmez. Bu seçenek, ayrı göz denemesiyle aynı oturumda
 açılmaz. Cihaz, ağ, dışa aktarma, üretim yetkisi veya kalıcı kayıt eklenmez.
 `--kanit` yerel Godot denetimidir; kullanıcının görsel kabulü, canlı yüz
 izleme veya Windows performansı değildir.
+
+Dudak merkezine odaklanan ikinci denemeyi ayrıca açmak için aynı komuttaki
+`--dudak-deneme` yolunu sabit adlı `derin-merkez-dudak-denemesi.glb`
+dosyasına ver. Beklenen SHA-256 izi
+`d030426ee5a200977feac7e40583b4cd71eacc7066b784de0b5c9ff6c31454f5`.
+Bu oturumda menüde **Merkez dudak duruşu denemesi** görünür. İlk deneme
+dosyasının izi ve kullanımı değişmez. İki deneme birleştirilemez; ayrı
+ayrı açıp her birini kendi özgün görünümüyle karşılaştır.

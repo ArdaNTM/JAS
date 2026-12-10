@@ -19,7 +19,7 @@ MODEL = "karakter.glb"
 STUB = "project.godot"
 MOTOR_BYTES = 184_000_000
 MOTOR_NAME = re.compile(r"godot[0-9A-Za-z._-]{0,80}\Z", re.I)
-REVIEWER_SHA = "0ed8e5d96bc3bfbb96676e3d62501b899807982d3901ae798f310ebaa3e4ad19"
+REVIEWER_SHA = "be6bfabcad41e3127a105d8a9d1e0d6734b2c58f31728cc45d20523a1560cc44"
 REVIEWER = Path(__file__).resolve().with_name("story_actor_review") / "review.gd"
 POSE_MODULE = REVIEWER.with_name("pose_memory.gd")
 POSE_SHA = "780b6539b69bd58f1636c17aa3281a20269693ab090b1cc0abd6e9d473668dca"
@@ -31,10 +31,17 @@ IRIS_LEAF = "derin-goz-denemesi.glb"
 IRIS_BYTES = 31_377_704
 IRIS_MODEL_SHA = "1564fa0b8f28a6a31dbbbfc6a520f7331418ec5fa7424b1a343b62737fa268d9"
 MOUTH_MODULE = REVIEWER.with_name("mouth_trial.gd")
-MOUTH_SHA = "c5f0b5605b87065600c2224221b2485cdc14b982f3c6c73da2292003a2e618c5"
+MOUTH_SHA = "87163a249d310150da034489cb83a223626e831c212fbb50c176c73daf00c686"
 MOUTH_LEAF = "derin-dudak-denemesi.glb"
 MOUTH_BYTES = 30_616_596
 MOUTH_MODEL_SHA = "38797363b204d3fa0850128d94a2b44a863ac10734d978353c4eb5e9993e1984"
+CENTRAL_MOUTH_LEAF = "derin-merkez-dudak-denemesi.glb"
+CENTRAL_MOUTH_BYTES = 30_616_616
+CENTRAL_MOUTH_MODEL_SHA = "d030426ee5a200977feac7e40583b4cd71eacc7066b784de0b5c9ff6c31454f5"
+MOUTH_PROFILES = {
+    MOUTH_LEAF: (MOUTH_BYTES, MOUTH_MODEL_SHA, "dudak-denemesi"),
+    CENTRAL_MOUTH_LEAF: (CENTRAL_MOUTH_BYTES, CENTRAL_MOUTH_MODEL_SHA, "merkez-dudak-denemesi"),
+}
 PROJECT_ROOT = {OVERLAY_LEAF, MODEL, STUB}
 RUNTIME_PROJECT = b'config_version=5\n\n[application]\nconfig/name="AURA: Derin portre inceleme"\n\n[display]\nwindow/size/viewport_width=1100\nwindow/size/viewport_height=750\nwindow/stretch/mode="canvas_items"\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
 # Do not pass account tokens, developer tool settings, active project
@@ -120,14 +127,15 @@ def read_mouth_trial(path, package):
     if path is None:
         return None
     parent = directory(path.parent)
-    need(path.name == MOUTH_LEAF and parent != package.root and package.root not in parent.parents,
+    need(path.name in MOUTH_PROFILES and parent != package.root and package.root not in parent.parents,
          "Dudak denemesi ayrık proje paketinin dışında sabit adlı GLB olmalı.")
-    box, raw = fixed_file(parent / MOUTH_LEAF, MOUTH_BYTES, MOUTH_MODEL_SHA)
-    need(box["bayt"] == MOUTH_BYTES, "Seçilen kesin dudak denemesinin boyutu değişti.")
+    expected_size, expected_hash, _ = MOUTH_PROFILES[path.name]
+    box, raw = fixed_file(parent / path.name, expected_size, expected_hash)
+    need(box["bayt"] == expected_size, "Seçilen kesin dudak denemesinin boyutu değişti.")
     return raw
 
 
-def stage(package, path, iris_trial=None, mouth_trial=None):
+def stage(package, path, iris_trial=None, mouth_trial=None, mouth_leaf=MOUTH_LEAF):
     # The approved directory is never a Godot project root here. Its inert
     # stub, glTF import settings, and files cannot point to a script.
     _, reviewer = fixed_file(REVIEWER, 72_000, REVIEWER_SHA)
@@ -145,10 +153,12 @@ def stage(package, path, iris_trial=None, mouth_trial=None):
              "Yalnız doğrulanan iris denemesi motor alanına alınabilir.")
         extra = ((IRIS_LEAF, iris_trial),)
     if mouth_trial is not None:
-        need(type(mouth_trial) is bytes and len(mouth_trial) == MOUTH_BYTES and
-             equal_hash(MOUTH_MODEL_SHA, digest(mouth_trial)),
+        need(mouth_leaf in MOUTH_PROFILES, "Dudak denemesinin sabit dosya adı gerekli.")
+        expected_size, expected_hash, _ = MOUTH_PROFILES[mouth_leaf]
+        need(type(mouth_trial) is bytes and len(mouth_trial) == expected_size and
+             equal_hash(expected_hash, digest(mouth_trial)),
              "Yalnız doğrulanan dudak denemesi motor alanına alınabilir.")
-        extra = ((MOUTH_LEAF, mouth_trial),)
+        extra = ((mouth_leaf, mouth_trial),)
     for key, raw in (
         (STUB, RUNTIME_PROJECT), (OVERLAY_LEAF, package.plan), (MODEL, package.glb), ("review.gd", reviewer), ("pose_memory.gd", poses),
         ("closeup_views.gd", closeup), ("iris_trial.gd", optics), ("mouth_trial.gd", mouth_code), *extra,
@@ -200,7 +210,7 @@ def run(package, engine, engine_pin, proof=False, iris_path=None, mouth_path=Non
         root = Path(work)
         staged = root / "inceleme"
         staged.mkdir(mode=0o700)
-        stage(package, staged, iris_trial, mouth_trial)
+        stage(package, staged, iris_trial, mouth_trial, mouth_path.name if mouth_trial is not None else MOUTH_LEAF)
         env = {key: os.environ[key] for key in DISPLAY_ENV if key in os.environ}
         for key in PROFILE_PATHS:
             own = root / key
@@ -213,10 +223,17 @@ def run(package, engine, engine_pin, proof=False, iris_path=None, mouth_path=Non
         if iris_trial is not None:
             argv += ["iris-denemesi"]
         if mouth_trial is not None:
-            argv += ["dudak-denemesi"]
+            argv += [MOUTH_PROFILES[mouth_path.name][2]]
         need(identity(executable.lstat()) == fingerprint, "Sabit yerel motor çalıştırmadan önce değişti.")
         return subprocess.run(argv, stdin=subprocess.DEVNULL, env=env, timeout=100 if proof else None,
                               check=False).returncode
+
+
+class PickMouthOnce(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error("Bir oturum için yalnız tek dudak dosyası seç.")
+        setattr(namespace, self.dest, values)
 
 
 def main():
@@ -228,7 +245,7 @@ def main():
     parser.add_argument("--kanit", action="store_true", help="Yerel Godot denetiminde arayüz sinyallerini sınayıp çık.")
     trials = parser.add_mutually_exclusive_group()
     trials.add_argument("--optik-deneme", type=Path, help="İsteğe bağlı, ayrı ve kesin Derin iris denemesi. Özgün göz varsayılan kalır.")
-    trials.add_argument("--dudak-deneme", type=Path, help="Ayrı ve kesin Derin dudak denemesi; özgün ağız varsayılan kalır.")
+    trials.add_argument("--dudak-deneme", type=Path, action=PickMouthOnce, help="İki sabit Derin dudak dosyasından birini seç; özgün ağız varsayılan kalır.")
     args = parser.parse_args()
     try:
         result = run(verify(args.ayrik, args.onay), args.godot, args.motor_onayi, args.kanit, args.optik_deneme, args.dudak_deneme)
