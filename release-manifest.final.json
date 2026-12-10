@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T21:18:18.661884+00:00",
-  "git_commit": "8fd638c5cd2a714d62a9e3fdcb1ea89ecbf25c86",
+  "generated_at": "2026-12-10T21:47:54.614987+00:00",
+  "git_commit": "b873861daf9d081a0e719e192eef1617246abbfd",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1a3a9391ffdf618e88efe3a864f8881a6c498dbe7ea0f108aac59f02fdebc44c",
+  "release_digest": "sha256:9283c8cb61e6bf6b1809434234041092bfb5b729948ca4327b9b0e505937d6c1",
   "file_count": 1291,
   "files": [
     {
@@ -2074,7 +2074,7 @@
     },
     {
       "path": "aura-ui/src/voice/acousticPcmTransport.ts",
-      "sha256": "0d6e0e69e65a82b5966637b462aff8b460319198a17f7ffbd9683bf2f2462a62"
+      "sha256": "73488f3082f21ed857c7ac0992469c84e548809cc335e499423e85373089fce5"
     },
     {
       "path": "aura-ui/src/voice/acousticTimingReceipt.ts",
