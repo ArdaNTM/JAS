@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import SovereignEmblem from "./SovereignEmblem";
 import AstralSignalMark from "./AstralSignalMark";
 import AstralContrastDial from "./AstralContrastDial";
@@ -17,6 +17,13 @@ type DemoLayer = {
   surface: ReturnType<typeof observeAstralCanvas>;
   renderer: ReturnType<typeof createAstralCanvasRenderer<CanvasRenderingContext2D>>;
   canPaint(): boolean;
+};
+
+type DemoInterruption = "start-clipped" | "playing-clipped" | "motion-reduced";
+const interruptionMessage: Record<DemoInterruption, string> = {
+  "start-clipped": "Örneği oynatmak için amblemi görünür tut.",
+  "playing-clipped": "Amblem görünüm dışına çıktığı için örnek durdu. Geri dönüp elle başlatabilirsin.",
+  "motion-reduced": "Hareket azaltıldığı için örnek durdu. Önceki ve sonraki adımları kullanabilirsin.",
 };
 
 const limitStep = (value: number) => Math.min(astralMotionDemoSteps.length - 1, Math.max(0, value));
@@ -38,7 +45,8 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   const [index, setIndex] = useState(0);
   const [previewing, setPreviewing] = useState(false);
   const [complete, setComplete] = useState(false);
-  const [clipped, setClipped] = useState(false);
+  const [interruption, setInterruption] = useState<DemoInterruption | null>(null);
+  const statusId = useId();
   const step = astralMotionDemoSteps[index];
   const example = astralSignals[step.mode];
 
@@ -49,8 +57,9 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
     frame.current = null;
     timer.current = null;
   }, []);
-  const stop = useCallback(() => {
+  const stop = useCallback((reason: DemoInterruption | null = null) => {
     cancel();
+    setInterruption(reason);
     setPreviewing(false);
   }, [cancel]);
   const paint = useCallback((stepIndex: number, elapsed: number, still: boolean) => {
@@ -95,20 +104,21 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
     };
     const scrollport = host.closest(".crest-links");
     const viewport = window.visualViewport;
+    const isPlaying = () => frame.current !== null || timer.current !== null;
     const stopWhenClipped = () => {
-      if ((frame.current !== null || timer.current !== null) && plate.current && !isAstralDemoVisible(plate.current)) stop();
+      if (!document.hidden && isPlaying() && plate.current && !isAstralDemoVisible(plate.current)) stop("playing-clipped");
     };
     const visibilityChanged = () => {
-      if (document.hidden) stop();
-      else refresh();
+      if (!document.hidden) refresh();
+      else if (isPlaying()) stop();
     };
     const lostContext = () => renderer.contextLost();
     const restoredContext = () => { renderer.contextRestored(); refresh(); };
     const observer = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([entry]) => {
       if (!entry || inViewport === entry.isIntersecting) return;
       inViewport = entry.isIntersecting;
-      if (!inViewport) stop();
-      else refresh();
+      if (inViewport) refresh();
+      else if (isPlaying()) stop(document.hidden ? null : "playing-clipped");
     }) : null;
     observer?.observe(node);
     if (canPaint()) renderer.acquire();
@@ -141,10 +151,12 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   }, [index, paint, previewing]);
 
   useEffect(() => {
-    // The preview never captures audio; a changed preference cancels playback.
-    stop();
-    return cancel;
-  }, [profile, blockAutoplay, cancel, stop]);
+    // A changed preference cancels only active playback. The canvas effect
+    // owns cleanup; cancelling first would erase evidence of the interruption.
+    if (frame.current !== null || timer.current !== null) {
+      stop(blockAutoplay ? "motion-reduced" : null);
+    }
+  }, [profile, blockAutoplay, stop]);
 
   function stepBy(direction: -1 | 1) {
     const next = limitStep(index + direction);
@@ -153,7 +165,6 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
     if (next === index) return;
     stop();
     setComplete(false);
-    setClipped(false);
     if (plate.current && instrument.current) revealAstralDemo(plate.current,instrument.current);
     setIndex(next);
   }
@@ -162,11 +173,11 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
     if (blockAutoplay || document.hidden || previewing) return;
     if (!plate.current || !instrument.current || !revealAstralDemo(plate.current,instrument.current)) {
       setComplete(false);
-      setClipped(true);
+      setInterruption("start-clipped");
       return;
     }
     cancel();
-    setClipped(false);
+    setInterruption(null);
     const generation = playGeneration.current;
     let stepStarted = performance.now();
     let currentIndex = 0;
@@ -181,7 +192,7 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
       if (generation !== playGeneration.current || document.hidden) return;
       const next = heldAstralDemoFrame(currentIndex, now - stepStarted);
       if ((drawnIndex < 0 || next.index !== currentIndex) && (!plate.current || !isAstralDemoVisible(plate.current))) {
-        stop();
+        stop("playing-clipped");
         return;
       }
       if (next.index !== currentIndex) {
@@ -219,12 +230,15 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
     </div>
     <button type="button" className="astral-pill crest-motion-demo-play" aria-disabled={!previewing && blockAutoplay}
       aria-label={previewing ? "Örneği durdur" : "Örneği oynat"}
-      onClick={previewing ? stop : play}>{previewing ? "Durdur" : "Oynat"}</button>
+      aria-describedby={interruption ? statusId : undefined}
+      onClick={previewing ? () => stop() : play}>{previewing ? "Durdur" : "Oynat"}</button>
     <div className="crest-motion-demo-controls">
-      <button type="button" className="astral-pill" aria-label="Önceki" aria-disabled={index === 0} onClick={() => stepBy(-1)}>
+      <button type="button" className="astral-pill" aria-label="Önceki" aria-disabled={index === 0}
+        aria-describedby={interruption ? statusId : undefined} onClick={() => stepBy(-1)}>
         <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m9.5 3.5-4 4.5 4 4.5" /></svg>
       </button>
-      <button type="button" className="astral-pill" aria-label="Sonraki" aria-disabled={index === astralMotionDemoSteps.length - 1} onClick={() => stepBy(1)}>
+      <button type="button" className="astral-pill" aria-label="Sonraki" aria-disabled={index === astralMotionDemoSteps.length - 1}
+        aria-describedby={interruption ? statusId : undefined} onClick={() => stepBy(1)}>
         <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m6.5 3.5 4 4.5-4 4.5" /></svg>
       </button>
     </div>
@@ -235,8 +249,8 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
       <p>Örnek gösterim. Gerçek ses, mikrofon veya AURA durumu değişmez.</p>
     </div>
 
-    <p className="crest-motion-demo-announcement" role="status">{previewing ? "Örnek oynatılıyor."
-      : clipped ? "Örneği oynatmak için amblemi görünür tut."
+    <p id={statusId} className="crest-motion-demo-announcement" role="status">{previewing ? "Örnek oynatılıyor."
+      : interruption ? interruptionMessage[interruption]
       : complete ? "Örnek bitti."
       : `${index + 1} / ${astralMotionDemoSteps.length} · ${example.label}`}</p>
   </section>;

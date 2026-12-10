@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T06:37:12.110341+00:00",
-  "git_commit": "0267e07ce7c6a1a7438f4376d494037ac5c09eb2",
+  "generated_at": "2026-12-10T07:08:18.093647+00:00",
+  "git_commit": "863b8e13538735f48269e8570be2e89092bffa91",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1a43a33e560578755434ca2c364e907e149f8913b2352a77acef339ddbad55e5",
-  "file_count": 1282,
+  "release_digest": "sha256:2c64a031ac8089de7b22d1a6691860716b2d60041f3f34a153d38287c02394c7",
+  "file_count": 1283,
   "files": [
     {
       "path": ".gitattributes",
@@ -119,6 +119,10 @@
     {
       "path": "aura-ui/scripts/local-acoustic-endpoint-evidence.mjs",
       "sha256": "fa0ffd91fd72070cba1ee041ca793cd830a4f0c530f2bb9ba01124596f957ad0"
+    },
+    {
+      "path": "aura-ui/scripts/verify-astral-motion-interruption.mjs",
+      "sha256": "9189f30740a7de836a71df3f6ba401050c07979e49a5220d2b87fe2a86304571"
     },
     {
       "path": "aura-ui/scripts/verify-astral-quiet-capture.mjs",
@@ -466,7 +470,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralMotionDemo.tsx",
-      "sha256": "383b1b0adf315acddb5559f7ea4cc34170e5cf781ac915c0fabe466954077564"
+      "sha256": "a20ae23806003139a4efd7d6adfbd06b42069b28591c7879caa80d8aa0268b29"
     },
     {
       "path": "aura-ui/src/components/astralOrbitViewport.ts",
@@ -2554,7 +2558,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "f444806c7473c071b60ab4d7b2e71aa3e7b922538d7fd0b40d5ede9286656bec"
+      "sha256": "4746fedf69ef4bd16cd7a54514a4a9b0bf9c989c7fdd14702ce5e04be4679794"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
