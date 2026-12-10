@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T00:52:31.425503+00:00",
-  "git_commit": "cdedd58e327de0b2a9287852bc4f2d06b9a1f735",
+  "generated_at": "2026-12-10T01:15:01.565122+00:00",
+  "git_commit": "50b79c8f5d6118dca960b9ed0e3ddbab3c2afcfc",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:446cfc65146a5d38adce826b861e491eb38caa102901267e4c8dd84939116dce",
-  "file_count": 1274,
+  "release_digest": "sha256:7b819b4e95495e6b86e9afe8a41f11d2c0cd6a910b3138604be025db00c96f3f",
+  "file_count": 1277,
   "files": [
     {
       "path": ".gitattributes",
@@ -2526,7 +2526,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "137f2b74834437d34ff11f55ba442690f67d663f61534d7f341b8c75d7c75a7e"
+      "sha256": "387cdb8b5b0995b8a512e6312d6befef9a4e1ebcce5cc6076d5cd095960a3b4a"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2603,6 +2603,10 @@
     {
       "path": "core/scripts/story_actor_expression_pair_receipt.py",
       "sha256": "33a936148bbce0ff857e2f7f37d1204f17a9df26c1c2857ffd0ac94dfa903946"
+    },
+    {
+      "path": "core/scripts/story_actor_godot_preview.py",
+      "sha256": "4662264a817e3f921fa575565b881fa0511d12ea43732b437ea628a733dcfcf2"
     },
     {
       "path": "core/scripts/story_actor_hair_revision_evidence.py",
@@ -4809,6 +4813,10 @@
       "sha256": "23e608fff8c5242b43420a1beb3c24f2adebbeec503604a2331572301ff0e430"
     },
     {
+      "path": "core/tests/test_story_actor_godot_preview.py",
+      "sha256": "15ca7b54538faaf2722aca84d8f32997ff09d2292ff6b2b3b90c13922cdc940a"
+    },
+    {
       "path": "core/tests/test_story_actor_hair_revision_evidence.py",
       "sha256": "730eebcdb9c2e6c9ba992d4b301bac560b8502e291bdc5f7d509c6335a0a307a"
     },
@@ -4875,6 +4883,10 @@
     {
       "path": "core/tests/test_voice_transcription_api.py",
       "sha256": "606f157eaf95bf71b9fe5a13c664790fd1b34173223a198fc4b4e24a14fccf38"
+    },
+    {
+      "path": "core/tests/verify_story_actor_godot_preview_native.py",
+      "sha256": "32a89e572affa6c549d707d8404c47b9ec045691c62628f86ed4cc77f5404781"
     },
     {
       "path": "core/tests/verify_story_actor_oral_godot.gd",
