@@ -4,8 +4,76 @@ import {createHash} from "node:crypto";
 
 const title = "Derin’in etkileşimli incelemesi";
 const sceneTitle = "Derin’in yerel, etkileşimli 3B görünümü";
-const expected = "e9caf34b7294d3da7a7be23a7d1a83a82f3d9d818496c2b7670d087f526a664d";
+const originals = new Set([
+  "e9caf34b7294d3da7a7be23a7d1a83a82f3d9d818496c2b7670d087f526a664d",
+  "f3684b516cf5b6858c010ac33497713bd8fb2eaad06aa45d9c561600c8cd72c2",
+]);
 const hash = data => createHash("sha256").update(data).digest("hex");
+
+const clothGLB="f3684b516cf5b6858c010ac33497713bd8fb2eaad06aa45d9c561600c8cd72c2";
+export function isCorrectedClothingGlb(raw){return hash(raw)===clothGLB;}
+
+export async function collectClothingCheckpoint(panel) {
+  const part=panel.getByRole("region",{name:title,exact:true});
+  const toggle=part.getByRole("button",{name:"Derin’i 3B olarak incele",exact:true});
+  const leave=part.getByRole("button",{name:"3B incelemeyi kapat",exact:true});
+  const canvas=part.getByRole("img",{name:sceneTitle,exact:true});
+  const angle=part.getByRole("slider",{name:/Bakış açısı/});
+  await toggle.press("Enter");
+  await angle.waitFor({timeout:25_000});
+  const face=await stablePaint(canvas);
+  await part.getByRole("button",{name:"Tüm karakter",exact:true}).press("Enter");
+  const front=await stablePaint(canvas);
+  await angle.press("End");
+  const quarter=await stablePaint(canvas);
+  await leave.press("Enter");
+  await toggle.waitFor();
+  return {face,front,quarter};
+}
+
+export async function compareClothingPaint(page, baseline, corrected, width) {
+  const toData=frames=>Object.fromEntries(Object.entries(frames).map(([k,bytes])=>[k,bytes.toString("base64")]));
+  const compared=await page.evaluate(async ({base,after})=>{
+    async function pixels(value){
+      const blob=new Blob([Uint8Array.from(atob(value),char=>char.charCodeAt(0))],{type:"image/png"});
+      const image=await createImageBitmap(blob);
+      try {
+        const c=new OffscreenCanvas(image.width,image.height);
+        const ctx=c.getContext("2d",{willReadFrequently:true});
+        ctx.drawImage(image,0,0);
+        return {width:c.width,height:c.height,px:ctx.getImageData(0,0,c.width,c.height).data};
+      }finally{image.close();}
+    }
+    const results={};
+    for(const key of ["face","front","quarter"]){
+      const a=await pixels(base[key]),b=await pixels(after[key]);
+      if(a.width!==b.width||a.height!==b.height)throw Error("Karşılaştırılan kadraj boyutları farklı.");
+      const changed={overall:0,above:0,head:0,lower:0,total:a.width*a.height};
+      for(let y=0;y<a.height;y++)for(let x=0;x<a.width;x++){
+        const i=(y*a.width+x)*4;
+        if(Math.max(...[0,1,2].map(j=>Math.abs(a.px[i+j]-b.px[i+j])))<12)continue;
+        changed.overall++;
+        if(y<a.height*.24)changed.above++;
+        if(y<a.height*.80)changed.head++;
+        if(y>=a.height*.74)changed.lower++;
+      }
+      results[key]=changed;
+    }
+    return results;
+  },{base:toData(baseline),after:toData(corrected)});
+  assert.ok(compared.face.head<=Math.ceil(.00015*compared.face.total),
+    "isolated edge pixels only in the face region: "+JSON.stringify(compared.face));
+  assert.ok(compared.face.overall<=.001*compared.face.total,
+    "only a minimal lower clothing edge may differ in the portrait: "+JSON.stringify(compared.face));
+  for(const name of ["front","quarter"]){
+    const row=compared[name];
+    assert.ok(row.above<=Math.ceil(.00015*row.total),
+      "upper view above clothing remains pixel-consistent: "+JSON.stringify(row));
+    assert.ok(row.lower>=1&&row.overall>row.lower,"both lower and upper clothing draw changes are present: "+JSON.stringify(row));
+    assert.ok(row.overall<row.total*.04,"a framing or lighting change would cause a broad raster change");
+  }
+  console.log(`PASS ${width}: pinned old/new clothing Browser renderer; front/quarter/face stats ${JSON.stringify(compared)}`);
+}
 
 async function stablePaint(canvas) {
   await canvas.scrollIntoViewIfNeeded();
@@ -15,7 +83,7 @@ async function stablePaint(canvas) {
 
 export async function verifyDerinPreview(page,panel,proof,glb,wide,canReplace,restore) {
   const part=panel.getByRole("region",{name:title,exact:true});
-  if (hash(glb)!==expected) {
+  if (!originals.has(hash(glb))) {
     assert.equal(await part.count(),0,"other reviewed assets retain the read-only stills");
     return;
   }

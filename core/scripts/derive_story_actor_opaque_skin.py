@@ -57,7 +57,7 @@ def _atlas_payload(doc, binary, image):
     return bytes(binary[start:start + size])
 
 
-def opaque_pixel_count(embedded: bytes):
+def opaque_pixel_count(embedded: bytes, dimension: int = 2048):
     # The exact RGB atlas carries only an optional suggested background
     # and modification time. Neither affects alpha. Drop them only in the
     # temporary diagnostic decode; the delivered atlas bytes never change.
@@ -75,7 +75,8 @@ def opaque_pixel_count(embedded: bytes):
             started = True
     local = b"".join(kept)
     width, height = still_dimensions(local)
-    need(width == height == 2048, "Cilt atlası kaydedilen 2048 piksel ölçüsünde olmalı.")
+    need(dimension in (1024, 2048) and width == height == dimension,
+         f"Atlas kaydedilen {dimension} piksel ölçüsünde olmalı.")
     count = 0
     for row, channels in bounded_still_rows(local):
         if channels == 4:

@@ -10,14 +10,27 @@ export const DERIN_PREVIEW_ASSET = Object.freeze({
   morphs: ["cheekSquintLeft","cheekSquintRight","eyeBlinkLeft","eyeBlinkRight","jawOpen","mouthSmileLeft","mouthSmileRight"],
 });
 
+// These are immutable paired pins, not interchangeable hashes. Revision 2 only
+// changes two clothing draw modes in the GLB. The Blender and portrait files
+// remain the reviewed source and face evidence, not a second production run.
+export const DERIN_CLOTHING_PREVIEW_ASSET = Object.freeze({
+  receipt: "8fcdb61f43f85960cdd5f1195b769f33e2d232056cd2e1607bfcc926ab3ebf3b",
+  glb: "f3684b516cf5b6858c010ac33497713bd8fb2eaad06aa45d9c561600c8cd72c2",
+  size: 25_025_460,
+});
+
 type FileContents = Pick<File, "name" | "size" | "arrayBuffer">;
 
 export function eligibleDerinPreview(receipt: CharacterArtifactReceipt, proof: CharacterArtifactReview) {
-  return receipt.actor === DERIN_PREVIEW_ASSET.actor
-    && receipt.storySha === DERIN_PREVIEW_ASSET.story
-    && receipt.sha === DERIN_PREVIEW_ASSET.receipt && proof.manifest === receipt.sha
-    && receipt.glb.name === "karakter.glb" && receipt.glb.size === DERIN_PREVIEW_ASSET.size
-    && receipt.glb.hash === DERIN_PREVIEW_ASSET.glb;
+  if (receipt.actor !== DERIN_PREVIEW_ASSET.actor || receipt.storySha !== DERIN_PREVIEW_ASSET.story
+      || proof.manifest !== receipt.sha || receipt.glb.name !== "karakter.glb") return null;
+  if (receiptMatches(DERIN_CLOTHING_PREVIEW_ASSET)) return "giysi" as const;
+  if (receiptMatches(DERIN_PREVIEW_ASSET)) return "cilt" as const;
+  return null;
+
+  function receiptMatches(stamp: Readonly<{receipt:string; glb:string; size:number}>) {
+    return receipt.sha === stamp.receipt && receipt.glb.size === stamp.size && receipt.glb.hash === stamp.glb;
+  }
 }
 
 export async function readDerinPreview(file: FileContents, receipt: CharacterArtifactReceipt,
@@ -25,14 +38,14 @@ export async function readDerinPreview(file: FileContents, receipt: CharacterArt
   signal.throwIfAborted();
   const fail = () => Error("Etkileşimli görünüm için doğrulanmış tek Derin GLB’si gerekli.");
   if (!eligibleDerinPreview(receipt, proof)
-      || file.name !== receipt.glb.name || file.size !== DERIN_PREVIEW_ASSET.size || !globalThis.crypto?.subtle) throw fail();
+      || file.name !== receipt.glb.name || file.size !== receipt.glb.size || !globalThis.crypto?.subtle) throw fail();
   const bytes = await file.arrayBuffer();
   signal.throwIfAborted();
   if (bytes.byteLength !== file.size) throw fail();
   const raw = await crypto.subtle.digest("SHA-256", bytes);
   signal.throwIfAborted();
   const pin = Array.from(new Uint8Array(raw), b => b.toString(16).padStart(2, "0")).join("");
-  if (pin !== DERIN_PREVIEW_ASSET.glb) throw fail();
+  if (pin !== receipt.glb.hash) throw fail();
   // This is only after collision-resistant equality to the audited binary.
   // Never run the Three loader for another user-selected payload.
   inspectCharacterGlbContainer(bytes);
