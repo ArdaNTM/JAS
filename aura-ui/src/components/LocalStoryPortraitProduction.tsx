@@ -71,7 +71,7 @@ function ProductionEditor(props:Props|FixedProps){
   const digestPanel=useRef<HTMLElement|null>(null);
   const selectionPanel=useRef<HTMLElement|null>(null);
   const reviewPanel=useRef<HTMLElement|null>(null);
-  const pendingFocus=useRef<{trigger:HTMLButtonElement;panel:"selection"|"review"}|null>(null);
+  const pendingFocus=useRef<{trigger:HTMLButtonElement;panel:"selection"|"review"|"proof"}|null>(null);
 
   function invalidate(){
     pendingFocus.current=null;
@@ -82,18 +82,17 @@ function ProductionEditor(props:Props|FixedProps){
   }
 
   useEffect(()=>()=>{revision.current++;ongoing.current?.abort();},[]);
-  useEffect(()=>{if(proof)digestPanel.current?.focus();},[proof]);
 
   useEffect(()=>{
     const next=pendingFocus.current;
     if(!next)return;
-    const target=next.panel==="selection"?selectionPanel.current:reviewPanel.current;
+    const target=next.panel==="selection"?selectionPanel.current:next.panel==="review"?reviewPanel.current:digestPanel.current;
     if(!target)return;
     pendingFocus.current=null;
     // Chromium can discard focus when the trigger is disabled or removed.
     // Do not move focus if the user has chosen another control while waiting.
     if(document.activeElement===next.trigger||document.activeElement===document.body)target.focus();
-  },[selection,review]);
+  },[selection,review,proof]);
 
   async function prepare(trigger:HTMLButtonElement){
     if("fixed" in props)return;
@@ -162,12 +161,14 @@ function ProductionEditor(props:Props|FixedProps){
         }
         const completed=await readCompletedPortraitProduction(approved,controller.signal);
         if(version===revision.current){
+          if(returnFocus)pendingFocus.current={trigger:returnFocus,panel:"proof"};
           setUncertainProduction(false);setRestoredProof(true);setProof(completed);
           if("fixed" in props)props.onProof(input,completed);
         }
       }else if(phase==="produce"&&approved){
         const completed=await runApprovedPortraitProduction(approved,controller.signal);
         if(version===revision.current){
+          if(returnFocus)pendingFocus.current={trigger:returnFocus,panel:"proof"};
           setProof(completed);
           if("fixed" in props)props.onProof(input,completed);
         }
@@ -257,13 +258,13 @@ function ProductionEditor(props:Props|FixedProps){
           Onaylı bu seçimi yerelde üret
         </label>
         <button type="button" className="astral-pill" disabled={Boolean(busy)||!intent||approvalState!=="onayli"}
-          onClick={()=>void act("produce")}>Onaylı yerel üretimi dene</button>
+          onClick={event=>void act("produce",event.currentTarget)}>Onaylı yerel üretimi dene</button>
         {approvalState==="kullanildi"&&!uncertainProduction&&<button type="button" className="astral-pill" disabled={Boolean(busy)}
-          onClick={()=>void act("receipt")}>Var olan yerel makbuzu doğrula</button>}
+          onClick={event=>void act("receipt",event.currentTarget)}>Var olan yerel makbuzu doğrula</button>}
         {uncertainProduction&&<div role="group" aria-label="Yanıtı alınamayan üretim">
           <p>Üretimin son yanıtı doğrulanamadı. İş tamamlanmış olabilir; aynı işi yeniden başlatmadan sonucunu kontrol edebilirsin.</p>
           <button type="button" className="astral-pill" disabled={Boolean(busy)}
-            onClick={()=>void act("recover")}>Bu üretimin sonucunu yeniden doğrula</button>
+            onClick={event=>void act("recover",event.currentTarget)}>Bu üretimin sonucunu yeniden doğrula</button>
         </div>}
         <p>Üretim başladıktan sonra ekranı kapatmak işi durdurmayabilir. Yanıt kaybolduysa aynı incelemeyi bağla ve makbuzu doğrula; üretim tekrar başlatılmaz.</p>
       </>}

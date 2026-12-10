@@ -89,6 +89,10 @@ yeni onay istemez. Makbuz hazır değilse aynı doğrulamayı daha sonra
 tekrarlayabilirsin. Ekranı daha önce kapattıysan aynı inceleme kimliğini
 elle bağla ve mevcut makbuzu doğrula.
 
+Üretim ya da makbuz doğrulaması sürerken başka bir düğmeye geçebilirsin.
+Sonuç hazır olunca seçtiğin odak yerinde kalır; tetikleyici üzerinde kalırsan
+odak yeni makbuza taşınır. Bu davranış üretim isteğini veya paketi değiştirmez.
+
 Doğrulanan makbuzdaki yerel dosyaları ayrı seçimlerde de karşılaştırabilirsin.
 Her dosya adının yalnız son karşılaştırma sonucu bu makbuz açıkken tutulur;
 yeniden seçilen bir dosya önceki sonucunu değiştirir. Tam eşleşme, dosyaların
