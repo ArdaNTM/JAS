@@ -21,6 +21,10 @@ const wait = async (probe, label) => {
 
 async function verify(negotiated, mode="interrupt") {
   const testObsoleteCutWarning = mode === "obsolete-cut-warning";
+  const testFirstSynthesisFailure = mode.startsWith("first-synthesis-");
+  const invalidSynthesisAck = mode === "first-synthesis-bad-ack";
+  const lateSynthesisError = mode === "first-synthesis-after-start";
+  const releaseSynthesisError = Promise.withResolvers();
   const testAudioDelivery = mode === "delivery";
   const testSignal = mode === "pcm-signal";
   const testExactLead = mode === "lead-in" || mode === "lead-in-quiet";
@@ -52,15 +56,28 @@ async function verify(negotiated, mode="interrupt") {
   const firstUtterance = testAcknowledgment ? "Olur." : "Hayır.";
   const explanation = testAcknowledgment ? "Önce kısa bir örnekle başlayalım." : "O koşulda farklı çalışır.";
   let releaseBoundary;
-  const proxy = testCommitted || testBrief ? createServer((incoming, outgoing) => {
+  const proxy = testCommitted || testBrief || testFirstSynthesisFailure ? createServer((incoming, outgoing) => {
     if (incoming.url === "/api/assistant/respond/stream") {
       incoming.resume();
       handshakeCount++;
       outgoing.writeHead(200, {
         "Content-Type": "application/x-ndjson", "Cache-Control": "no-store",
       });
-      outgoing.on("close", () => { browserClosed = !outgoing.writableEnded; });
+      if (handshakeCount === 1) outgoing.on("close", () => { browserClosed = !outgoing.writableEnded; });
       const emit = delta => outgoing.write(JSON.stringify({ delta }) + "\n");
+      if (testFirstSynthesisFailure) {
+        const terminal = () => outgoing.end(JSON.stringify({
+          done:true, model:"fixture", finish_reason:"stop", voice_terminal:1,
+        }) + "\n");
+        if (handshakeCount === 1) {
+          emit("Bu ilk cümle hazır. ");
+          held = terminal;
+        } else {
+          emit("Yeni sesli yanıt hazır.");
+          terminal();
+        }
+        return;
+      }
       if (testAcknowledgment) {
         emit("Olur.");
         releaseBoundary = () => emit(" ");
@@ -152,7 +169,7 @@ async function verify(negotiated, mode="interrupt") {
         assert.ok(body.live_voice && body.conversation_only);
         responseTurns.push(body.message);
         contexts.push(body.history);
-        if (testCommitted || testBrief) {
+        if (testCommitted || testBrief || testFirstSynthesisFailure) {
           assert.equal(await req.headerValue("x-aura-voice-terminal"), "1");
           return route.continue();
         }
@@ -179,6 +196,12 @@ async function verify(negotiated, mode="interrupt") {
         assert.equal(request.session_id, session);
         assert.equal(request.confirmed, true);
         speeches.push(request);
+        if (testFirstSynthesisFailure && speeches.length === 1) {
+          if (lateSynthesisError) await releaseSynthesisError.promise;
+          return invalidSynthesisAck
+            ? route.fulfill({ json:{ session_id:session, speech_request_id:"wrong-clip" } })
+            : route.fulfill({ status:503, json:{} });
+        }
         if (testHandoff && speeches.length === 1) {
           const wrong = await firstAckRelease.promise;
           return route.fulfill({ json: { session_id:session,
@@ -237,6 +260,57 @@ async function verify(negotiated, mode="interrupt") {
     await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    if (testFirstSynthesisFailure) {
+      const firstFailed = page.waitForResponse(r => r.url().endsWith("/api/speech/sessions/speak")
+        && r.status() === (invalidSynthesisAck ? 200 : 503));
+      await turn("İlk sesi dene.");
+      if (lateSynthesisError) {
+        await wait(() => speeches.length === 1, "first synthesis holds HTTP response");
+        await ready(speeches[0],"YQ==");
+        await page.waitForFunction(() => window.__voice.sources === 1);
+        releaseSynthesisError.resolve();
+        await (await firstFailed).finished();
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(browserClosed,false,"already-started audio cannot revoke the model stream");
+        assert.equal(await starts(),1);
+        assert.equal(await stops(),0);
+        assert.equal(await page.getByText("İlk yanıt sesi oynatılamadı.",{exact:true}).count(),0);
+        held();
+        assert.deepEqual(cuts,[]);
+        assert.deepEqual(errors,[]);
+        assert.deepEqual(external,[]);
+        console.log("PASS first synthesis failure: late HTTP failure cannot revoke already-started output.");
+        return;
+      }
+      await (await firstFailed).finished();
+      const checkpoint = performance.now();
+      if (process.argv.includes("--expect-old-first-synthesis-error")) {
+        await delay(500);
+        assert.equal(browserClosed, false, "regression baseline: model keeps waiting after first speech failure");
+        assert.equal(await starts(), 0);
+        console.log("BASELINE first synthesis failure: model still pending after the 500 ms checkpoint.");
+        held();
+        return;
+      }
+      await wait(() => browserClosed, "first synthesis failure retires the held model body without its terminal");
+      await page.getByText("İlk yanıt sesi oynatılamadı.", { exact:true }).first().waitFor();
+      console.log("Held synthetic model transport retired after HTTP failure in "
+        + Math.round(performance.now()-checkpoint) + " ms (not voice latency).");
+      await ready(speeches[0],"YQ=="); // A late event must not revive the rejected clip.
+      assert.equal(await starts(),0);
+      await turn("Yeni turu dene.");
+      await wait(() => speeches.length === 2, "fresh utterance reaches synthesis after failure");
+      assert.deepEqual(contexts, [[],[]], "failed clip supplies no history");
+      await ready(speeches[1],"Yg==");
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      assert.equal(await page.evaluate(() => window.__voice.lastSyntheticSource),98);
+      assert.equal(await page.evaluate(() => window.__voice.captures),1);
+      assert.deepEqual(cuts,[]);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      console.log("PASS first synthesis failure: exact rejected clip retired; next spoken turn fresh.");
+      return;
+    }
     if (testExactLead) {
       // The exact same canonical 250 ms hard-zero prefix + 150 ms signal
       // reaches the production gateway with and without negotiated scope.
@@ -846,7 +920,13 @@ async function verify(negotiated, mode="interrupt") {
   }
 }
 
-if (process.argv.includes("--obsolete-cut-warning-only")) {
+if (process.argv.includes("--first-synthesis-failure-only") ||
+    process.argv.includes("--expect-old-first-synthesis-error")) {
+  for (const mode of ["first-synthesis-http-error", "first-synthesis-bad-ack", "first-synthesis-after-start"]) {
+    if (mode === "first-synthesis-after-start" && process.argv.includes("--expect-old-first-synthesis-error")) continue;
+    await verify(true, mode);
+  }
+} else if (process.argv.includes("--obsolete-cut-warning-only")) {
   await verify(true, "obsolete-cut-warning");
 } else if (process.argv.includes("--first-audio-samples-only")) {
   await verify(true, "clock-handoff");

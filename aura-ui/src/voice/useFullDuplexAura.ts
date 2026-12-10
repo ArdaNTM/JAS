@@ -347,6 +347,15 @@ export function useFullDuplexAura(
         },
       });
     }
+    const reportFailedAcknowledgement = () => {
+      // Only a negotiated, current clip which never advanced to browser
+      // scheduling may retire the first reply's still-open model stream.
+      // A late HTTP failure cannot invalidate audio that already started.
+      if (earlyAdvance && acousticReplyScope && isCurrent()
+          && !advanced && !clipFailure?.signal.aborted) {
+        onConfirmedClipRetirement?.("unavailable");
+      }
+    };
     const acknowledgement = (async () => {
       try {
         const result = await awaitLocalReplyAcknowledgement(replyDispatch.current.signal, async signal => {
@@ -363,6 +372,7 @@ export function useFullDuplexAura(
         if (result?.speech_request_id !== requestId || (earlyAdvance && result.session_id !== id)) {
           revoke();
           delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
+          reportFailedAcknowledgement();
           if (isCurrent() && !advanced) {
             setMessage("Yerel sunucu ses isteği kimliğini doğrulamadı. Güvenli oynatma için aynı sürümdeki AURA Çekirdeğini kullan.");
           }
@@ -372,6 +382,7 @@ export function useFullDuplexAura(
         revoke();
         delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
         if (!isCurrent() || advanced || clipFailure?.signal.aborted) return false;
+        reportFailedAcknowledgement();
         throw error;
       }
       if (!isCurrent() || revoked) return false;
