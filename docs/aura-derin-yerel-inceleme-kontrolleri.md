@@ -58,3 +58,25 @@ dosyaya yazılmaz ve bir sonraki açılışta geri gelmez.
 Yerel `--kanit` denetimi, iki ayrı bileşim arasındaki orta pozun
 gerçek Godot köşelerini karşılaştırır; geçici önizleme, geri alma ve
 yineleme sırasında aynı köşelerin doğru ifadeye döndüğünü test eder.
+
+## Aynı ifadeyi iki yakın açıdan gör
+
+**Yan yana iki açı göster** seçildiğinde Derin’in aynı yerel modeli
+hem önden hem sol üç çeyrekten görünür. **Yüz**, **Gözler** ve
+**Ağız** kadrajları iki görünüm için birlikte ayarlanır.
+Yakınlık, ağız ve göz küreleri dahil mevcut modeldeki işlenmiş
+bölgelerden ölçülür. İki görünüm aynı modeli ve aynı ışıkları kullanır.
+
+**Düzenlenen ifade**, **Nötr**, **A’daki ifade** veya **B’deki ifade**
+seçimi yalnız bu iki görünümü değiştirir. Kaydırıcılar ve geçmiş
+düzenlediğin ifadede kalır. Boş A veya B yuvası seçilemez.
+İki açıyı kapatınca ilk tek kamera ve düzenlediğin ifade geri gelir;
+varsa geri alma ve yineleme adımın durduğu yerde kalır.
+
+Çene açılırken modeldeki mevcut diş ve dil biçimleri de çeneyi
+izler; göz kırpma, aynı taraftaki mevcut kirpik biçimini çalıştırır.
+Bunun için yeni model, kemik veya animasyon oluşturulmaz. İnceleme
+bir görsel, oyun sahnesi ya da model dosyası dışa aktarmaz.
+Başsız yerel denetim iki gerçek kamera izdüşümünü, bağlı ağız ve
+kirpik köşelerini ve düzenlenen ifadeye dönüşü ölçer; fiziksel ekranda
+görsel kalite onayı vermez.

@@ -63,6 +63,36 @@ def analyze(stdout, approval):
         assert history[flag] is True
     mouse=history["yerel_isaretci"]
     assert mouse["cozulen_gecmis_adimi"] == 1 and mouse["sinyaller"] >= 2 and 10 <= mouse["son_yuzde"] <= 45
+    closeups=record["esli_yakin_plan"]
+    for property_name in ("ortak_dunya","tek_ag_kontrolu","notr_ve_iki_poz","kaydirici_ve_gecmis_degismedi",
+                          "ilk_kadraj_geri_geldi","sonraki_adim_korundu"):
+        assert closeups[property_name] is True
+    regions=closeups["bolgeler"]
+    assert set(regions)=={"yuz","goz","agiz"}
+    assert regions["goz"]["merkez_y"]>regions["agiz"]["merkez_y"]+.035
+    assert regions["goz"]["yukseklik_metre"]<regions["yuz"]["yukseklik_metre"]*.80
+    assert regions["agiz"]["yukseklik_metre"]<regions["yuz"]["yukseklik_metre"]*.80
+    assert regions["yuz"]["referans_kose"]>regions["goz"]["referans_kose"]>200
+    assert 400<regions["agiz"]["referans_kose"]<regions["yuz"]["referans_kose"]
+    for region in regions.values():
+        front, angled = region["on"], region["uc_ceyrek"]
+        assert len(front)==len(angled)==8
+        assert min(point[0] for point in angled)>.05 and max(point[0] for point in angled)<.95
+        for bounded in (front,angled):
+            assert all(len(point)==2 and all(.05<value<.95 for value in point) for point in bounded)
+            assert max(point[0] for point in bounded)-min(point[0] for point in bounded)>.40
+        assert sum(abs(a[0]-b[0]) for a,b in zip(front,angled))>.35
+    parts=closeups["bagli_mimikler"]
+    assert set(parts)=={"_teeth_base","_tongue01","_eyelashes01"}
+    tooth=parts["_teeth_base"]
+    assert 1000<tooth["a_degisen_kose"]<tooth["toplam_kose"] and tooth["b_degisen_kose"]==0
+    assert .001<tooth["a_en_buyuk_metre"]<.015
+    tongue=parts["_tongue01"]
+    assert tongue["a_degisen_kose"]==tongue["toplam_kose"] and tongue["b_degisen_kose"]==0
+    lash=parts["_eyelashes01"]
+    assert lash["a_degisen_kose"]==lash["b_degisen_kose"]>20 and lash["a_x"]*lash["b_x"]<0.
+    before_size, after_size=closeups["ortak_yeniden_boyut"]
+    assert before_size!=after_size and all(value>100 for size in (before_size,after_size) for value in size)
     assert record["yerel_onizleme"] is True and record["sahne_kaydi"] is False
     assert record["sinyaller"] == 11 and record["notr_koseler"] == 10256
     assert set(record["kontroller"]) == MORPHS
@@ -197,6 +227,20 @@ def verify_cases(args):
             assert not list(broken.iterdir())
         finally:
             launch_scope.POSE_MODULE = legitimate_motion
+        legitimate_closeup=launch_scope.CLOSEUP_MODULE
+        changed_closeup=sandbox / "degistirilen-closeup.gd"
+        changed_closeup.write_bytes(legitimate_closeup.read_bytes() + bytes([10]))
+        try:
+            launch_scope.CLOSEUP_MODULE=changed_closeup
+            try:
+                stage(verify(chosen,approved),broken)
+            except ValueError as exc:
+                assert "kesin yerel dosya izi" in str(exc)
+            else:
+                raise AssertionError("değiştirilmiş ilk taraf kadraj modülü başlayamaz")
+            assert not list(broken.iterdir())
+        finally:
+            launch_scope.CLOSEUP_MODULE=legitimate_closeup
         # The standalone history validator uses the same pinned runtime
         # module, with a separate approved local test entry and no I/O.
         memory_root = sandbox / "poz-denetimi"
@@ -219,13 +263,13 @@ def verify_cases(args):
         shutil.copyfile(chosen / MODEL, path)
         (broken / OVERLAY_LEAF).write_bytes(original+b"\n")
         call(fixed, out, "motor-ret-degisen-plan", expect=2, message="Kesin Derin paketi")
-        assert set(p.name for p in broken.iterdir())==PROJECT_ROOT|{"review.gd","pose_memory.gd"}
+        assert set(p.name for p in broken.iterdir())==PROJECT_ROOT|{"review.gd","pose_memory.gd","closeup_views.gd"}
 
     assert inventory(chosen) == initial
     directory_after = chosen.stat()
     assert (directory_before.st_ino,directory_before.st_mtime_ns)==(directory_after.st_ino,directory_after.st_mtime_ns)
     out.joinpath("godot-mimik-kontrolu.json").write_bytes(encode(first))
-    print("AURA_ONE_REVIEW_CONTROLS_NATIVE_OK:", approved, first["glb_sha256"], "7 mimik, A/B ve 24 adımlı geçmiş, 2 kadraj, 3 kaynak değişmedi")
+    print("AURA_ONE_REVIEW_CONTROLS_NATIVE_OK:", approved, first["glb_sha256"], "7 mimik, A/B geçmişi, 3 eşlenmiş çift kadraj, 3 bağlı ağız/göz yüzeyi, kaynak değişmedi")
 
 
 if __name__ == "__main__":

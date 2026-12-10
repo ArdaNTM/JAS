@@ -19,10 +19,12 @@ MODEL = "karakter.glb"
 STUB = "project.godot"
 MOTOR_BYTES = 184_000_000
 MOTOR_NAME = re.compile(r"godot[0-9A-Za-z._-]{0,80}\Z", re.I)
-REVIEWER_SHA = "7bfef0cf50c127860007e4162c14556d23e00b854feb1c396dc821301e8ab8c7"
+REVIEWER_SHA = "9abfae8b246866684e74733f8110330412ec7d2f58648de3417f82b28a03533e"
 REVIEWER = Path(__file__).resolve().with_name("story_actor_review") / "review.gd"
 POSE_MODULE = REVIEWER.with_name("pose_memory.gd")
 POSE_SHA = "780b6539b69bd58f1636c17aa3281a20269693ab090b1cc0abd6e9d473668dca"
+CLOSEUP_MODULE = REVIEWER.with_name("closeup_views.gd")
+CLOSEUP_SHA = "9fe072d4fe65d0f62a4d3fd1f165189817407feed4f0bc90965591d2118b6a75"
 PROJECT_ROOT = {OVERLAY_LEAF, MODEL, STUB}
 RUNTIME_PROJECT = b'config_version=5\n\n[application]\nconfig/name="AURA: Derin portre inceleme"\n\n[display]\nwindow/size/viewport_width=1100\nwindow/size/viewport_height=750\nwindow/stretch/mode="canvas_items"\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
 # Do not pass account tokens, developer tool settings, active project
@@ -98,8 +100,10 @@ def stage(package, path):
     # stub, glTF import settings, and files cannot point to a script.
     _, reviewer = fixed_file(REVIEWER, 60_000, REVIEWER_SHA)
     _, poses = fixed_file(POSE_MODULE, 24_000, POSE_SHA)
+    _, closeup = fixed_file(CLOSEUP_MODULE, 32_000, CLOSEUP_SHA)
     for key, raw in (
         (STUB, RUNTIME_PROJECT), (OVERLAY_LEAF, package.plan), (MODEL, package.glb), ("review.gd", reviewer), ("pose_memory.gd", poses),
+        ("closeup_views.gd", closeup),
     ):
         with (path / key).open("xb") as stream:
             stream.write(raw)

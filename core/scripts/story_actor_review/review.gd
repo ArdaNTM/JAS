@@ -17,9 +17,22 @@ const FRONT := 0
 const QUARTER := 1
 
 const PoseModel=preload("res://pose_memory.gd")
+const CloseupModel=preload("res://closeup_views.gd")
+const CLOSEUPS:Array[String]=["yuz","goz","agiz"]
+const CLOSEUP_LABELS:Array[String]=["Yüz","Gözler","Ağız"]
+const WORKING:=0
+const NEUTRAL_POSE:=1
+const A_POSE:=2
+const B_POSE:=3
+
+const ATTACHED_CHANNELS:Dictionary={
+    "_teeth_base":["jawOpen"],"_tongue01":["jawOpen"],"_eyelashes01":["eyeBlinkLeft","eyeBlinkRight"],
+}
 
 var selected: MeshInstance3D
 var slots: Dictionary = {}
+var attached:Dictionary={}
+var attached_indices:Dictionary={}
 var sliders: Dictionary = {}
 var amounts: Dictionary = {}
 var views: OptionButton
@@ -43,6 +56,18 @@ var audition:=CheckButton.new()
 var back:=Button.new()
 var forward:=Button.new()
 var pose_note:=Label.new()
+var closeup_model:=CloseupModel.new()
+var closeup_regions:Dictionary={}
+var pair_enabled:=false
+var fit_queued:=false
+var pairing:=CheckButton.new()
+var pair_options:=VBoxContainer.new()
+var view_zone:=OptionButton.new()
+var pair_expression:=OptionButton.new()
+var front_title:=Label.new()
+var side_pane:=VBoxContainer.new()
+var side_window:=SubViewport.new()
+var side_camera:=Camera3D.new()
 
 func _initialize() -> void:
     call_deferred("_start")
@@ -107,11 +132,15 @@ func select_mesh(scene:Node3D)->bool:
             var body:=item as MeshInstance3D
             if not body.mesh is ArrayMesh:
                 return false
+            var authored:=body.mesh.resource_name
+            if ATTACHED_CHANNELS.has(authored):
+                if attached.has(authored) or not attached_shape_links(body,authored):
+                    return false
             if body.get_blend_shape_count()==NAMES.size():
                 if selected!=null:
                     return false
                 selected=body
-    if selected==null or mesh_total!=9 or rig_total!=1:
+    if selected==null or mesh_total!=9 or rig_total!=1 or attached.size()!=ATTACHED_CHANNELS.size():
         return false
     for i in selected.get_blend_shape_count():
         var name:=String(selected.mesh.get_blend_shape_name(i))
@@ -119,6 +148,30 @@ func select_mesh(scene:Node3D)->bool:
             return false
         slots[name]=i
     return slots.size()==NAMES.size()
+
+func attached_shape_links(body:MeshInstance3D,authored:String)->bool:
+    var wanted:Array=ATTACHED_CHANNELS[authored]
+    var indices:Dictionary={}
+    for i in body.get_blend_shape_count():
+        var key:=String(body.mesh.get_blend_shape_name(i))
+        if not wanted.has(key):
+            continue
+        if indices.has(key) or not is_zero_approx(body.get_blend_shape_value(i)):
+            return false
+        indices[key]=i
+    if indices.size()!=wanted.size():
+        return false
+    attached[authored]=body
+    attached_indices[authored]=indices
+    return true
+
+func render_mesh_weight(key:String,weight:float)->void:
+    selected.set_blend_shape_value(slots[key],weight)
+    for authored in attached_indices:
+        var binding:Dictionary=attached_indices[authored]
+        if binding.has(key):
+            var mesh:MeshInstance3D=attached[authored]
+            mesh.set_blend_shape_value(binding[key],weight)
 
 # Measure authored facial regions in Godot coordinates rather than guessing
 # that a glTF imported from a different axis convention faces the camera.
@@ -169,16 +222,26 @@ func fail(message:String)->void:
     quit(2)
 
 func build(figure:Node3D)->bool:
+    root.min_size=Vector2i(850,550)
     var surface:=Control.new()
     root.add_child(surface)
     surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var layout:=HBoxContainer.new()
     surface.add_child(layout)
     layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var view_group:=HBoxContainer.new()
+    view_group.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    layout.add_child(view_group)
+    var first_pane:=VBoxContainer.new()
+    first_pane.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    view_group.add_child(first_pane)
+    front_title.text="Önden · eşlenmiş yakınlık"
+    front_title.visible=false
+    first_pane.add_child(front_title)
     var host:=SubViewportContainer.new()
-    host.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    host.size_flags_vertical=Control.SIZE_EXPAND_FILL
     host.stretch=true
-    layout.add_child(host)
+    first_pane.add_child(host)
     var window:=SubViewport.new()
     window.size=Vector2i(700,750)
     window.own_world_3d=true
@@ -213,6 +276,8 @@ func build(figure:Node3D)->bool:
     camera.far=30.
     stage.add_child(camera)
     camera.current=true
+    closeup_regions=closeup_model.prepare(selected,figure,slots)
+    prepare_second_view(view_group,window)
 
     var scroll:=ScrollContainer.new()
     scroll.custom_minimum_size.x=344.
@@ -256,12 +321,115 @@ func build(figure:Node3D)->bool:
     reset.pressed.connect(clear_shapes)
     controls.add_child(reset)
     build_pose_controls(controls)
+    build_pair_controls(controls)
     label(controls,"Yedi geçici mimik. Animasyon klibi, oyun denetimi ve üretim izni yok.")
     var close:=Button.new()
     close.text="İncelemeyi kapat"
     close.pressed.connect(func(): quit(0))
     controls.add_child(close)
     return true
+
+func prepare_second_view(group:HBoxContainer,original:SubViewport)->void:
+    side_pane.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    group.add_child(side_pane)
+    label(side_pane,"Sol üç çeyrek · eşlenmiş yakınlık")
+    var holder:=SubViewportContainer.new()
+    holder.size_flags_vertical=Control.SIZE_EXPAND_FILL
+    holder.stretch=true
+    side_pane.add_child(holder)
+    side_window.size=Vector2i(700,750)
+    side_window.render_target_update_mode=SubViewport.UPDATE_DISABLED
+    # Both cameras show the exact same stage/mesh and material instances.
+    # No second actor, reload, copy on disk, or alternative lighting/profile.
+    side_window.world_3d=original.find_world_3d()
+    holder.add_child(side_window)
+    side_window.add_child(side_camera)
+    side_camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+    side_camera.near=.04
+    side_camera.far=30.
+    side_camera.current=true
+    side_pane.visible=false
+    original.size_changed.connect(schedule_pair_frame)
+    side_window.size_changed.connect(schedule_pair_frame)
+
+func build_pair_controls(controls:VBoxContainer)->void:
+    controls.add_child(HSeparator.new())
+    pairing.text="Yan yana iki açı göster"
+    pairing.disabled=closeup_regions.is_empty()
+    pairing.toggled.connect(toggle_pair)
+    controls.add_child(pairing)
+    controls.add_child(pair_options)
+    pair_options.visible=false
+    label(pair_options,"Aynı ifade iki açıdan görünür. Düzenlediğin kaydırıcı değerleri ve geçmişin olduğu yerde kalır.")
+    for i in CLOSEUPS.size():
+        view_zone.add_item(CLOSEUP_LABELS[i],i)
+    view_zone.accessibility_name="Eşlenmiş yakın plan bölgesi"
+    view_zone.item_selected.connect(request_closeup)
+    pair_options.add_child(view_zone)
+    pair_expression.add_item("Düzenlenen ifade",WORKING)
+    pair_expression.add_item("Nötr",NEUTRAL_POSE)
+    pair_expression.add_item("A’daki ifade",A_POSE)
+    pair_expression.add_item("B’deki ifade",B_POSE)
+    pair_expression.accessibility_name="İki açıda gösterilen ifade"
+    pair_expression.item_selected.connect(show_pair_pose)
+    pair_options.add_child(pair_expression)
+
+func toggle_pair(on:bool)->void:
+    if on and (closeup_regions.is_empty() or memory.active_drag()):
+        pairing.set_pressed_no_signal(false)
+        return
+    if on:
+        finish_audition()
+    pair_enabled=on
+    front_title.visible=on
+    side_pane.visible=on
+    pair_options.visible=on
+    side_window.render_target_update_mode=SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+    if on:
+        pair_expression.set_item_disabled(A_POSE,not memory.has_slot("A"))
+        pair_expression.set_item_disabled(B_POSE,not memory.has_slot("B"))
+        pair_expression.select(WORKING)
+        view_zone.select(0)
+        show_pair_pose(WORKING)
+        schedule_pair_frame()
+    else:
+        set_visible_pose(memory.values())
+        set_view(current_view)
+    refresh_history()
+
+func schedule_pair_frame()->void:
+    if pair_enabled and not fit_queued:
+        fit_queued=true
+        call_deferred("fit_pair")
+
+func fit_pair()->void:
+    fit_queued=false
+    if pair_enabled and view_zone.selected>=0 and view_zone.selected<CLOSEUPS.size():
+        closeup_model.frame_pair(CLOSEUPS[view_zone.selected],closeup_regions,camera,side_camera)
+
+func request_closeup(index:int)->void:
+    if not pair_enabled or index<0 or index>=CLOSEUPS.size():
+        return
+    view_zone.select(index)
+    fit_pair()
+
+func show_pair_pose(index:int)->void:
+    if not pair_enabled:
+        return
+    var value:=PackedInt32Array()
+    match index:
+        WORKING: value=memory.values()
+        NEUTRAL_POSE: value=PackedInt32Array(PoseModel.BASE)
+        A_POSE: value=memory.slot("A")
+        B_POSE: value=memory.slot("B")
+    if not memory.valid(value):
+        return
+    pair_expression.select(index)
+    # The temporary rendered badge is not the editable slider state. Do
+    # not push to history or show different editor values while comparing.
+    for i in NAMES.size():
+        var key:=NAMES[i]
+        render_mesh_weight(key,float(value[i])/100.)
 
 func point_light(stage:Node3D,where:Vector3,strength:float,color:Color)->void:
     var light:=DirectionalLight3D.new()
@@ -294,9 +462,10 @@ func scene_bounds(scene:Node3D)->AABB:
     return combined
 
 func set_view(index:int)->void:
-    if index!=FRONT and index!=QUARTER:
+    if pair_enabled or (index!=FRONT and index!=QUARTER):
         return
     current_view=index
+    camera.size=camera_span
     var heading:=deg_to_rad(-36. if index==QUARTER else 0.)
     var incline:=deg_to_rad(6. if index==QUARTER else 7.)
     var direction:=Vector3(sin(heading)*cos(incline),sin(incline),cos(heading)*cos(incline))
@@ -360,7 +529,7 @@ func build_pose_controls(controls:VBoxContainer)->void:
     refresh_history()
 
 func start_drag()->void:
-    if not audition.button_pressed and memory.begin():
+    if not pair_enabled and not audition.button_pressed and memory.begin():
         refresh_history()
 
 func finish_drag(_reported_change:bool)->void:
@@ -368,7 +537,7 @@ func finish_drag(_reported_change:bool)->void:
     refresh_history()
 
 func change(raw:float,key:String,count_event:=true)->void:
-    if not slots.has(key) or not is_finite(raw) or audition.button_pressed:
+    if pair_enabled or not slots.has(key) or not is_finite(raw) or audition.button_pressed:
         return
     var tick:=roundi(clampf(raw,0.,LIMIT)*100.)
     memory.set_tick(NAMES.find(key),tick)
@@ -379,7 +548,7 @@ func change(raw:float,key:String,count_event:=true)->void:
 
 func render_tick(key:String,tick:int)->void:
     var applied:=float(tick)/100.
-    selected.set_blend_shape_value(slots[key],applied)
+    render_mesh_weight(key,applied)
     (sliders[key] as HSlider).set_value_no_signal(applied)
     (amounts[key] as Label).text="%"+str(tick)
 
@@ -396,22 +565,30 @@ func finish_audition()->void:
         set_visible_pose(memory.values())
 
 func clear_shapes()->void:
+    if pair_enabled:
+        return
     finish_audition()
     memory.neutral()
     set_visible_pose(memory.values())
 
 func capture_pose(key:String)->void:
+    if pair_enabled:
+        return
     if audition.button_pressed:
         return
     if memory.capture(key):
         refresh_history()
 
 func load_pose(key:String)->void:
+    if pair_enabled:
+        return
     finish_audition()
     if memory.apply(key):
         set_visible_pose(memory.values())
 
 func remove_pose(key:String)->void:
+    if pair_enabled:
+        return
     finish_audition()
     if memory.clear_slot(key):
         refresh_history()
@@ -422,6 +599,8 @@ func blend_changed(raw:float)->void:
         set_visible_pose(memory.blended(roundi(raw)))
 
 func audition_changed(on:bool)->void:
+    if pair_enabled:
+        return
     if on and not memory.active_drag():
         var mixed:=memory.blended(roundi(blend.value))
         if memory.valid(mixed):
@@ -431,6 +610,8 @@ func audition_changed(on:bool)->void:
     set_visible_pose(memory.values())
 
 func save_blend()->void:
+    if pair_enabled:
+        return
     var candidate:=memory.blended(roundi(blend.value))
     if not memory.valid(candidate):
         return
@@ -439,11 +620,15 @@ func save_blend()->void:
     set_visible_pose(memory.values())
 
 func step_back()->void:
+    if pair_enabled:
+        return
     finish_audition()
     if memory.undo():
         set_visible_pose(memory.values())
 
 func step_forward()->void:
+    if pair_enabled:
+        return
     finish_audition()
     if memory.redo():
         set_visible_pose(memory.values())
@@ -454,11 +639,13 @@ func refresh_history()->void:
     var dragging:=memory.active_drag()
     var temporary:=audition.button_pressed
     var both:=memory.has_slot("A") and memory.has_slot("B")
+    views.disabled=pair_enabled
+    pairing.disabled=dragging or closeup_regions.is_empty()
     for key in ["A","B"]:
         var exists:=memory.has_slot(key)
-        (memories[key] as Button).disabled=dragging or temporary
-        (jump[key] as Button).disabled=dragging or not exists
-        (forget_pose[key] as Button).disabled=dragging or not exists
+        (memories[key] as Button).disabled=pair_enabled or dragging or temporary
+        (jump[key] as Button).disabled=pair_enabled or dragging or not exists
+        (forget_pose[key] as Button).disabled=pair_enabled or dragging or not exists
         var saved:=memory.slot(key)
         var total:=0
         for strength in saved:
@@ -466,13 +653,13 @@ func refresh_history()->void:
                 total+=1
         (snapshot_text[key] as Label).text=key+" · "+(str(total)+" etkin mimik" if exists else "Boş")
     for key in NAMES:
-        (sliders[key] as HSlider).editable=not temporary
-    blend.editable=both and not dragging
-    audition.disabled=not both or dragging
-    apply_blend.disabled=not both or dragging
-    reset.disabled=dragging
-    back.disabled=not temporary and (dragging or memory.undo_depth()==0)
-    forward.disabled=not temporary and (dragging or memory.redo_depth()==0)
+        (sliders[key] as HSlider).editable=not pair_enabled and not temporary
+    blend.editable=not pair_enabled and both and not dragging
+    audition.disabled=pair_enabled or not both or dragging
+    apply_blend.disabled=pair_enabled or not both or dragging
+    reset.disabled=pair_enabled or dragging
+    back.disabled=pair_enabled or (not temporary and (dragging or memory.undo_depth()==0))
+    forward.disabled=pair_enabled or (not temporary and (dragging or memory.redo_depth()==0))
     pose_note.text=("Geçici karışım, geçmişi değiştirmez. " if temporary else "")
     pose_note.text+="Geri al: "+str(memory.undo_depth())+" · yinele: "+str(memory.redo_depth())+" · son 24 değişiklik"
 
@@ -578,13 +765,21 @@ func probe(plan_pin:String)->void:
         fail("Mimik alt sınırı korunmadı.")
         return
     var singles:=events
+    var stable_companions:=attached_snapshot()
+    if stable_companions.size()!=3:
+        fail("Derin’in bağlı ağız ve göz parçaları doğrulanamadı.")
+        return
     var journal:=await probe_history(neutral)
     if journal.is_empty():
         fail("Yerel mimik karşılaştırması ve kesin geri alma doğrulanamadı.")
         return
+    var comparison:=await probe_closeups(neutral,stable_companions)
+    if comparison.is_empty():
+        fail("Eşlenmiş iki açı, yüz bölgeleri veya kesin poz geri dönüşü doğrulanamadı.")
+        return
     var camera_xyz:=func(v:Vector3):return [v.x,v.y,v.z]
     print("AURA_DERIN_GODOT_KONTROL ",JSON.stringify({
-        "plan_sha256":plan_pin,"glb_sha256":MODEL_SHA,"kontroller":records,"sinyaller":singles,"poz_gecmisi":journal,
+        "plan_sha256":plan_pin,"glb_sha256":MODEL_SHA,"kontroller":records,"sinyaller":singles,"poz_gecmisi":journal,"esli_yakin_plan":comparison,
         "notr_koseler":neutral.size(),"onceki_kadraj":camera_xyz.call(before.origin),
         "uc_ceyrek_kadraj":camera_xyz.call(quarter),"yerel_onizleme":true,"sahne_kaydi":false,
         "yuz_merkezi":camera_xyz.call(authored_face.get_center()),"yuz_boyutu":camera_xyz.call(authored_face.size),
@@ -746,6 +941,195 @@ func move_pointer(previous:Vector2,where:Vector2)->void:
     input.global_position=where
     root.push_input(input,true)
 
+func probe_closeups(neutral:PackedVector3Array,attached_neutral:Dictionary)->Dictionary:
+    if closeup_regions.size()!=3 or pairing.disabled:
+        printerr("Gerçek Derin yakın plan bölgelerinin sabit sınırları bulunamadı.")
+        return {}
+    memory=PoseModel.new()
+    set_visible_pose(memory.values())
+    var jaw:=sliders["jawOpen"] as HSlider
+    var eye_left:=sliders["eyeBlinkLeft"] as HSlider
+    var eye_right:=sliders["eyeBlinkRight"] as HSlider
+    var laugh:=sliders["mouthSmileRight"] as HSlider
+    var brow:=sliders["cheekSquintLeft"] as HSlider
+    # Open with unfilled slots to prove a missing named expression is not an
+    # implicit neutral, and cannot change the approved source or edit journal.
+    pairing.set_pressed(true)
+    if not pair_enabled or not pair_expression.is_item_disabled(A_POSE) or not pair_expression.is_item_disabled(B_POSE):
+        return {}
+    pair_expression.item_selected.emit(A_POSE)
+    if not snapshot_equal(neutral,snapshot()) or pair_expression.selected!=WORKING:
+        return {}
+    pairing.set_pressed(false)
+    jaw.value=.20
+    eye_left.value=.32
+    (memories["A"] as Button).pressed.emit()
+    var a:=snapshot()
+    var attached_a:=attached_snapshot()
+    reset.pressed.emit()
+    laugh.value=.34
+    eye_right.value=.28
+    (memories["B"] as Button).pressed.emit()
+    var b:=snapshot()
+    var attached_b:=attached_snapshot()
+    brow.value=.16
+    jaw.value=.20
+    back.pressed.emit() # Leave actual redo evidence to preserve too.
+    var working:=snapshot()
+    var attached_work:=attached_snapshot()
+    var linked:=verify_attached_motion(attached_neutral,attached_a,attached_b)
+    if linked.is_empty():
+        printerr("Diş, dil veya kirpiğin mevcut yerel mimiği doğrulanamadı.")
+        return {}
+    var edit:=memory.values()
+    var before_a:=memory.slot("A")
+    var before_b:=memory.slot("B")
+    var prior:=memory.undo_depth()
+    var redo:=memory.redo_depth()
+    if movement(a,b)[0]<1200 or movement(working,b)[0]<100 or redo!=1:
+        return {}
+    views.select(QUARTER)
+    views.item_selected.emit(QUARTER)
+    var old_camera:=camera.transform
+    var old_span:=camera.size
+    var world:=camera.get_world_3d()
+    pairing.set_pressed(true)
+    await process_frame
+    await process_frame
+    if not pair_enabled or not side_pane.visible or side_camera.get_world_3d()!=world or side_camera.get_viewport()==camera.get_viewport():
+        printerr("İki kamera gerçek sahneyi iki ayrı görüntü düzleminde paylaşmadı.")
+        return {}
+    if side_window.render_target_update_mode!=SubViewport.UPDATE_ALWAYS or not snapshot_equal(working,snapshot()):
+        return {}
+    var evidence:Dictionary={}
+    for i in CLOSEUPS.size():
+        var zone:=CLOSEUPS[i]
+        view_zone.select(i)
+        view_zone.item_selected.emit(i)
+        await process_frame
+        var region:AABB=closeup_regions[zone]["bolge"]
+        var front:=closeup_model.projection(region,camera)
+        var side:=closeup_model.projection(region,side_camera)
+        if front.size()!=8 or side.size()!=8 or front==side or not is_equal_approx(camera.size,side_camera.size):
+            printerr("Gerçek yakın plan iki eşlenmiş açıya sığmadı: "+zone+" "+str(camera.size))
+            return {}
+        var first_angle:=camera.transform
+        var second_angle:=side_camera.transform
+        # These are actual loaded, baked coordinates from the one visible
+        # mesh. Changes may not move either region's calibrated cameras.
+        for pair in [[NEUTRAL_POSE,neutral,attached_neutral],[A_POSE,a,attached_a],
+                [B_POSE,b,attached_b],[WORKING,working,attached_work]]:
+            pair_expression.select(pair[0])
+            pair_expression.item_selected.emit(pair[0])
+            await process_frame
+            if (not snapshot_equal(pair[1],snapshot()) or not attached_equal(pair[2],attached_snapshot())
+                    or not camera.transform.is_equal_approx(first_angle)
+                    or not side_camera.transform.is_equal_approx(second_angle)):
+                return {}
+            if not sliders_still(edit) or memory.values()!=edit or memory.slot("A")!=before_a or memory.slot("B")!=before_b:
+                return {}
+        evidence[zone]={"on":front,"uc_ceyrek":side,"yukseklik_metre":camera.size,
+            "referans_kose":closeup_regions[zone]["referans_kose"],"merkez_y":region.get_center().y}
+    if evidence["goz"]["merkez_y"]<=evidence["agiz"]["merkez_y"]+.025:
+        printerr("Ağız ve gözlerin özgün merkezleri ayrışmadı: "+JSON.stringify(evidence))
+        return {}
+    if evidence["goz"]["yukseklik_metre"]>=evidence["yuz"]["yukseklik_metre"] or evidence["agiz"]["yukseklik_metre"]>=evidence["yuz"]["yukseklik_metre"]*.83:
+        return {}
+    # Resize the actual private editor viewport, not a physical window or
+    # input device. Its two region frames must recalibrate to one scale.
+    var original_size:=root.content_scale_size
+    var old_pair_size:=camera.get_viewport().get_visible_rect().size
+    root.content_scale_size=Vector2i(950,620)
+    for frame in 5:
+        await process_frame
+    var new_pair_size:=camera.get_viewport().get_visible_rect().size
+    var mouth:AABB=closeup_regions["agiz"]["bolge"]
+    var after_front:=closeup_model.projection(mouth,camera)
+    var after_side:=closeup_model.projection(mouth,side_camera)
+    if (new_pair_size==old_pair_size or after_front.size()!=8 or after_side.size()!=8
+            or not is_equal_approx(camera.size,side_camera.size) or not attached_equal(attached_work,attached_snapshot())
+            or not snapshot_equal(working,snapshot())):
+        printerr("Eşlenmiş ağız kadrajı yeniden boyutlandırmada doğrulanamadı: "+str(old_pair_size)+" -> "+str(new_pair_size))
+        return {}
+    root.content_scale_size=original_size
+    for frame in 5:
+        await process_frame
+    if not is_equal_approx(camera.size,evidence["agiz"]["yukseklik_metre"]):
+        return {}
+    pair_expression.item_selected.emit(A_POSE)
+    if not snapshot_equal(a,snapshot()):
+        return {}
+    # Hidden UI/control invocations never replace the exact work pose.
+    jaw.value_changed.emit(.45)
+    reset.pressed.emit()
+    back.pressed.emit()
+    forward.pressed.emit()
+    (forget_pose["A"] as Button).pressed.emit()
+    (memories["B"] as Button).pressed.emit()
+    if memory.undo_depth()!=prior or memory.redo_depth()!=redo or not snapshot_equal(a,snapshot()):
+        return {}
+    pairing.set_pressed(false)
+    await process_frame
+    if (pair_enabled or side_pane.visible or side_window.render_target_update_mode!=SubViewport.UPDATE_DISABLED
+            or not sliders_still(edit) or not snapshot_equal(working,snapshot()) or memory.values()!=edit
+            or not attached_equal(attached_work,attached_snapshot())
+            or memory.undo_depth()!=prior or memory.redo_depth()!=redo or not camera.transform.is_equal_approx(old_camera)
+            or not is_equal_approx(camera.size,old_span) or memory.slot("A")!=before_a or memory.slot("B")!=before_b):
+        return {}
+    # A previous redo remains effective after closing comparison.
+    forward.pressed.emit()
+    if memory.redo_depth()!=0 or not is_equal_approx(jaw.value,.20):
+        return {}
+    back.pressed.emit()
+    if memory.redo_depth()!=redo or not snapshot_equal(working,snapshot()):
+        return {}
+    return {"bolgeler":evidence,"bagli_mimikler":linked,"ortak_dunya":true,"tek_ag_kontrolu":true,"notr_ve_iki_poz":true,
+        "kaydirici_ve_gecmis_degismedi":true,"ilk_kadraj_geri_geldi":true,"sonraki_adim_korundu":true,
+        "ortak_yeniden_boyut":[[old_pair_size.x,old_pair_size.y],[new_pair_size.x,new_pair_size.y]]}
+
+func attached_snapshot()->Dictionary:
+    var result:Dictionary={}
+    for authored in attached:
+        var mesh:MeshInstance3D=attached[authored]
+        var baked:=bake_vertices(mesh)
+        if baked.size()<100:
+            return {}
+        result[authored]=baked
+    return result
+
+func attached_equal(first:Dictionary,second:Dictionary)->bool:
+    if first.size()!=ATTACHED_CHANNELS.size() or second.size()!=first.size():
+        return false
+    for authored in ATTACHED_CHANNELS:
+        if not first.has(authored) or not second.has(authored) or not snapshot_equal(first[authored],second[authored]):
+            return false
+    return true
+
+func verify_attached_motion(neutral:Dictionary,a:Dictionary,b:Dictionary)->Dictionary:
+    var proof:Dictionary={}
+    if neutral.size()!=3 or a.size()!=3 or b.size()!=3:
+        return proof
+    for authored in ["_teeth_base","_tongue01","_eyelashes01"]:
+        var first:=movement(neutral[authored],a[authored])
+        var second:=movement(neutral[authored],b[authored])
+        if first[0]<10 or first[1]<.0001:
+            return {}
+        if authored=="_eyelashes01":
+            if second[0]<10 or first[2]*second[2]>=0. or absf(first[2]-second[2])<.015:
+                return {}
+        elif second[0]!=0:
+            return {}
+        proof[authored]={"a_degisen_kose":first[0],"b_degisen_kose":second[0],"a_en_buyuk_metre":first[1],
+            "a_x":first[2],"b_x":second[2],"toplam_kose":neutral[authored].size()}
+    return proof
+
+func sliders_still(ticks:PackedInt32Array)->bool:
+    for i in NAMES.size():
+        var handle:=sliders[NAMES[i]] as HSlider
+        if not is_equal_approx(handle.value,float(ticks[i])/100.):
+            return false
+    return true
+
 func geometry_midpoint_error(first:PackedVector3Array,second:PackedVector3Array,actual:PackedVector3Array)->float:
     if first.size()!=second.size() or second.size()!=actual.size() or actual.size()<10000:
         return -1.
@@ -755,7 +1139,10 @@ func geometry_midpoint_error(first:PackedVector3Array,second:PackedVector3Array,
     return greatest
 
 func snapshot()->PackedVector3Array:
-    var baked:=selected.bake_mesh_from_current_blend_shape_mix()
+    return bake_vertices(selected)
+
+func bake_vertices(instance:MeshInstance3D)->PackedVector3Array:
+    var baked:=instance.bake_mesh_from_current_blend_shape_mix()
     var vertices:=PackedVector3Array()
     if baked==null:
         return vertices
