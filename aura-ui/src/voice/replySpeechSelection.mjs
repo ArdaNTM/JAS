@@ -87,6 +87,13 @@ const ACOUSTIC_STANDALONE_PARAGRAPHS = new Set([
   "teşekkür ederim", "rica ederim",
 ]);
 
+// These short turns already carry meaning without the next clause.
+const ACOUSTIC_SHORT_ANSWERS = new Set(["evet", "hayır", "olur", "peki", "tabii", "selam"]);
+
+function isAcousticShortAnswer(text) {
+  return /[.!]$/u.test(text) && ACOUSTIC_SHORT_ANSWERS.has(text.slice(0, -1).toLocaleLowerCase("tr-TR"));
+}
+
 function completedStandaloneParagraph(beginning) {
   const match = /^(?:[ \t]*\r?\n){0,4} {0,3}(\*\*)?([\p{L}]+(?: [\p{L}]+)?)(\*\*)?[ \t]*\r?\n[ \t]*\r?\n/u.exec(beginning);
   if (!match || match[1] !== match[3] || !ACOUSTIC_STANDALONE_PARAGRAPHS.has(match[2].toLocaleLowerCase("tr-TR"))) {
@@ -200,12 +207,12 @@ export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticPr
     if (candidate.length > 300 || /[\n\r`_*#<>[\]{}\\]|(?:https?:\/\/|www\.)/iu.test(candidate)) return null;
     const text = normalizeSpeechText(candidate);
     // A verified live turn can answer a yes/no question without holding
-    // "Evet." or "Hayır." for its explanation. Acoustic replies also accept
-    // the same two emphatic words when the raw utterance is already exact.
+    // "Evet." or "Hayır." for its explanation. Only negotiated acoustic
+    // replies accept other exact standalone acknowledgments on the first clip.
     // Never generalize this to questions, ellipses, or rewritten Markdown.
     const short = text.toLocaleLowerCase("tr-TR");
     const briefAnswer = allowBriefAnswer && (/^(evet|hayır)\.$/u.test(short)
-      || (allowAcousticPrefix && text === candidate && /^(evet|hayır)!$/u.test(short)));
+      || (allowAcousticPrefix && text === candidate && isAcousticShortAnswer(candidate)));
     if (!briefAnswer && (text.match(/\p{L}/gu)?.length ?? 0) < 6) continue;
     return { text, consumed: mark + match[0].length };
   }
@@ -255,10 +262,10 @@ export function finishVoiceAtLimit(raw, alreadyReserved = 0, allowAcousticBrief 
     // punctuation mark is still usable under the same prefix guard.
     const rest = raw.slice(end);
     // A provider can commit one fully punctuated short answer in its limit
-    // record, with no trailing space. Preserve only the already negotiated
-    // first acoustic yes/no, not a markdown/version/word fragment.
-    const approvedBrief = allowAcousticBrief && end === 0
-      && /^(?:evet|hayır)[.!](?:[ \t\r\n]|$)/u.test(rest.toLocaleLowerCase("tr-TR"));
+    // record, with no trailing space. Use the same exact first acoustic
+    // vocabulary; trailing fragments are still ineligible.
+    const head = rest.match(/^[\p{L}]+[.!](?=[ \t\r\n]|$)/u)?.[0];
+    const approvedBrief = allowAcousticBrief && end === 0 && Boolean(head && isAcousticShortAnswer(head));
     const next = firstStreamSpeech(rest + " ", approvedBrief, approvedBrief);
     if (!next) break;
     end = Math.min(end + next.consumed, raw.length);

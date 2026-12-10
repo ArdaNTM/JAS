@@ -240,3 +240,22 @@ test("matched bounded inline emphasis retains exact spoken Turkish with no unfin
   }
   assert.equal(firstStreamSpeech("Bugün **iki** seçeneğimiz var.\r", true, true), null);
 });
+
+test("short Turkish confirmations can begin only the negotiated acoustic reply", async () => {
+  const { completedAcousticSpeech, firstStreamSpeech, finishVoiceAtLimit } = await import("../src/voice/replySpeechSelection.mjs");
+  const tail = "Önce kısa bir örnekle başlayalım.";
+  for (const phrase of ["Olur.", "Peki.", "Tabii!", "TABİİ.", "Selam!"]) {
+    assert.equal(firstStreamSpeech(phrase, true, true), null, "wait for a delimiter while open");
+    assert.equal(firstStreamSpeech(phrase + " ", true, false), null, "typed and legacy turns stay unchanged");
+    assert.equal(firstStreamSpeech(phrase + " ", false, true), null, "subsequent chunks do not borrow the first-turn authority");
+    assert.deepEqual(firstStreamSpeech(phrase + " " + tail, true, true), { text: phrase, consumed: phrase.length + 1 });
+    assert.deepEqual(completedAcousticSpeech(phrase + " " + tail), [phrase, tail]);
+    assert.deepEqual(finishVoiceAtLimit(phrase, 0, true), { completePrefix: phrase, segments: [phrase] });
+    assert.deepEqual(finishVoiceAtLimit(phrase, 0, false), { completePrefix: "", segments: [] });
+    assert.deepEqual(finishVoiceAtLimit(phrase + " Yarım kalan", 0, true), { completePrefix: phrase, segments: [phrase] });
+  }
+  for (const speculative of ["Peki?", "Olur...", "Tabii…", "Selam!!", "Olur.😊", "Peki.5", "Tabi.", "Bkz.", "Ara.", "4."]) {
+    assert.equal(firstStreamSpeech(speculative + " ", true, true), null, speculative);
+    assert.deepEqual(finishVoiceAtLimit(speculative, 0, true), { completePrefix: "", segments: [] });
+  }
+});
