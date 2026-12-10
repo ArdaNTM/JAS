@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T04:40:51.632316+00:00",
-  "git_commit": "8ad4689defcc1450f7d6b8e94b086dcc53c965b3",
+  "generated_at": "2026-12-10T05:13:02.591433+00:00",
+  "git_commit": "500b0aa76f7187298f3ff18333e89eec43e1a344",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1125232a3fe2f3bd49bcdf7d25e5dfcd3c889d5f6aa63394f14f8916abd19bb1",
-  "file_count": 1278,
+  "release_digest": "sha256:489b36a5054d61c6039711d47b3296ab46e42a7e89b68ef98f49bd08772e378e",
+  "file_count": 1279,
   "files": [
     {
       "path": ".gitattributes",
@@ -129,6 +129,10 @@
       "sha256": "bbe5766c9e611d4f86840fffd6a1c08ec014711073ce04fda8a53977a7cc73d1"
     },
     {
+      "path": "aura-ui/scripts/verify-astral-writer-pending-focus.mjs",
+      "sha256": "d0fc241322672217121da4f32bc654c265423367ec97019ae3d37f4aaba4a5d0"
+    },
+    {
       "path": "aura-ui/scripts/verify-first-reply-graph.mjs",
       "sha256": "cc9049efdc85475a2c96b558d17bd1498b341f15eb58ddb3fa2955d25bdc9bc8"
     },
@@ -182,7 +186,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "a6f8379d61bc978ad013be1b18e9c509d892cfdda48dcab2735eebde7911883a"
+      "sha256": "7f45aad3f56232b055300a20e4ae0d3b71a18dac9f9fa73fba30454d032d041e"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -510,7 +514,7 @@
     },
     {
       "path": "aura-ui/src/components/AuraVoiceComposer.tsx",
-      "sha256": "5fd3854c81115609793dc6ae2901c87dfc76eb681ac7b02f132f23d070699c42"
+      "sha256": "03eeb9a95beaebb630e702eee0acaca6dae02012d1023c6e92d53ad9dc7f5a5c"
     },
     {
       "path": "aura-ui/src/components/CanvasHologramRenderer.ts",
@@ -1398,7 +1402,7 @@
     },
     {
       "path": "aura-ui/src/components/useAstralDraftHistory.ts",
-      "sha256": "fcd91a87674dc2a1c9a946cd7e998d2247602b6f615291a7890dd4752f4b5e35"
+      "sha256": "c35bfcc71870114968677d20568caa887d79c53feb13aa5b7209d4b0455cecde"
     },
     {
       "path": "aura-ui/src/components/VoiceSelectionHandoff.tsx",
@@ -2538,7 +2542,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "a3637281bfecb6c6b1e3eea1c3d4c6533c9ab4374576a4bcb93bce98f1353f47"
+      "sha256": "5df35da61a17cf1582a3b9d3a2ab9714d9805a590b43c72d0957f3ff51ae735f"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",

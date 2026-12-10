@@ -21,6 +21,7 @@ export default function AuraVoiceComposer({ value, mode, active, sceneOpen, bloc
   extraHelp?: string;
 }) {
   const notice = useId();
+  const busyNotice = notice + "-blocked";
   const [rejected, setRejected] = useState<{mode:typeof mode; value:string} | null>(null);
   const history = useAstralDraftHistory({ value, active, blocked, inputRef, onEdit: value => {
     setRejected(null);
@@ -38,13 +39,18 @@ export default function AuraVoiceComposer({ value, mode, active, sceneOpen, bloc
   const warning = rejectedHere
     ? "Bu metin taslağa sığmadığı için eklenmedi. Önceki taslak değişmedi."
     : overflow ? `Gönderme sınırı ${format.format(COMPOSER_TEXT_LIMIT)} karakter. Metnin tamamı taslakta; göndermek için kısalt.` : "";
-  const describedBy = "aura-composer-key-help" + (hasSceneHelp ? " aura-scene-command-help" : "") + (warning ? " " + notice : "") + (extraHelp ? " " + extraHelp : "");
+  const describedBy = "aura-composer-key-help" + (hasSceneHelp ? " aura-scene-command-help" : "") + (warning ? " " + notice : "")
+    + (blocked ? " " + busyNotice : "") + (extraHelp ? " " + extraHelp : "");
   return <div className="astral-command-editor" hidden={!active}>
     <textarea rows={2} ref={history.localRef} aria-label={mode === "chat" ? "AURA sohbet mesajı" : "AURA görev taslağı"}
       aria-describedby={describedBy} aria-invalid={overflow ? true : undefined}
       value={value}
       maxLength={ASTRAL_LOCAL_DRAFT_LIMIT}
       onPaste={event => {
+        if (blocked) {
+          event.preventDefault();
+          return;
+        }
         const input = event.currentTarget;
         const text = event.clipboardData.getData("text/plain");
         if (!astralDraftCanInsert(input.value, text, input.selectionStart, input.selectionEnd)) {
@@ -53,6 +59,10 @@ export default function AuraVoiceComposer({ value, mode, active, sceneOpen, bloc
         }
       }}
       onDrop={event => {
+        if (blocked) {
+          event.preventDefault();
+          return;
+        }
         const text = event.dataTransfer.getData("text/plain");
         // Drop caret isn't known until the browser inserts at the pointer. Use
         // the conservative bound rather than allow a partial long text drop.
@@ -81,8 +91,11 @@ export default function AuraVoiceComposer({ value, mode, active, sceneOpen, bloc
       onCompositionEnd={event => history.endComposition(event.currentTarget, event.timeStamp)}
       onChange={event => history.acceptInput(event.currentTarget, event.nativeEvent as InputEvent)}
       placeholder={mode === "chat" ? "AURA’ya bir şey söyle…" : hasSceneHelp ? "Örnek: Parçaları ayır" : "AURA ne yapsın?"}
-      disabled={blocked}
+      // Disabled textareas eject keyboard focus on send. Read-only preserves
+      // Escape, navigation and selection while still preventing any edit.
+      readOnly={blocked}
     />
+    {blocked && <span id={busyNotice} className="sr-only">İşlem sürüyor. Taslağını henüz düzenleyemezsin. Escape ile yazı panelini gizleyebilirsin.</span>}
     {(history.available.undo || history.available.redo) && (
       <div className="astral-draft-history" role="group" aria-label="Bu taslağın düzenleme geçmişi">
         <button type="button" className="astral-pill" disabled={blocked || !history.available.undo}
