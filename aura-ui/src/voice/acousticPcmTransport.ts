@@ -148,7 +148,9 @@ export function orderedAcousticPcmTransport(options: {
     queue.push(frame);
     if (!delivering) void drain();
   }
-  return { push, cancel };
+  // Called only by the owner of the verified current failed response.
+  // The pending list has not crossed the HTTP boundary.
+  return { push, cancel, discardPending: () => { queue.length = 0; } };
 }
 
 /** One clock/alarm per explicitly active acoustic session. Absence of frames

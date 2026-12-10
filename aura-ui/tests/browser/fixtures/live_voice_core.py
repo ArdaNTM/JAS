@@ -124,6 +124,7 @@ class Observation:
         self.catalog = []
         self.native_endpoint_enabled = os.getenv("AURA_BROWSER_TEST_NATIVE_ENDPOINT") == "1"
         self.active_restart = os.getenv("AURA_BROWSER_TEST_ACTIVE_RESTART") == "1"
+        self.native_turn_recovery = os.getenv("AURA_BROWSER_TEST_NATIVE_TURN_RECOVERY") == "1"
         self.hold_active_close = False
         self.active_close_entered = asyncio.Event()
         self.active_close_release = asyncio.Event()
@@ -445,8 +446,18 @@ class SyntheticRecognition:
         self.evidence.recognizer_setup_entered.set()
         await asyncio.wait_for(self.evidence.recognizer_setup_release.wait(), 10)
 
+    def supports_acoustic_turn_reset(self):
+        return self.evidence.native_turn_recovery
+
     async def consume_pcm(self, payload, *, session_id, end=False):
         first, = struct.unpack_from("<f", payload)
+        if self.evidence.native_turn_recovery and end:
+            if session_id not in self.armed:
+                return {"wake_detected": False, "listening": False, "transcript": ""}
+            if first == .5:
+                from aura_core.voice import AcousticTurnLost
+                self.armed.discard(session_id)
+                raise AcousticTurnLost("controlled native recognition failure")
         if not end and first == 0:
             return {"wake_detected": False, "listening": session_id in self.armed, "transcript": ""}
         if not end:

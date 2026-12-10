@@ -1,11 +1,12 @@
 /** Synthetic PCM and mute-only playback fixtures. Never request native devices. */
-export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false, observeGraph = false } = {}) {
-  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false, observeGraph = false }) => {
+export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false, observeGraph = false, observeInputReset = false } = {}) {
+  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false, observeGraph = false, observeInputReset = false }) => {
     window.__voice = {
       captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], tracks: [], sources: 0, stoppedSources: 0, outputs: [], ttsAborts: [],
     };
     const stats = window.__voice;
     const NativeWorkletNode = window.AudioWorkletNode;
+    if (observeInputReset) stats.inputResets = [];
     if (observeGraph) Object.assign(stats, { graphModules: 0, graphTaps: 0, graphMarkers: 0 });
     if (holdCapturePreparation) {
       Object.assign(stats, { moduleGates: [], permissionGates: [], loadedInputModules: 0, inputContexts: 0, inputCloses: 0, inputConnections: 0 });
@@ -143,6 +144,11 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
           return;
         }
         this.port = { close() { stats.closed++; } };
+        if (observeInputReset && name === "aura-pcm-processor") {
+          this.port.postMessage = value => stats.inputResets.push({
+            operation: value, acknowledge: id => this.port.onmessage?.({ data: { nativeTurnDiscarded: id } }),
+          });
+        }
         stats.frames.push(frame => this.port.onmessage?.({ data: frame }));
       }
       connect(target) { if (target?.nativeGraph && this.nativeGraph) this.nativeGraph.connect(target.nativeGraph); }
@@ -186,5 +192,5 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       return nativeFetch(input, init);
     };
-  }, { simulateLateBatch, holdOutputResume, realEventStream, realWavDecode, offlineTimeline, holdCapturePreparation, observeGraph });
+  }, { simulateLateBatch, holdOutputResume, realEventStream, realWavDecode, offlineTimeline, holdCapturePreparation, observeGraph, observeInputReset });
 }

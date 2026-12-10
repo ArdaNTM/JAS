@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, TypeVar
 
+from aura_core.voice import AcousticTurnLost
+
 
 def _path(key: str) -> Path | None:
     value = os.getenv(key, "").strip()
@@ -154,6 +156,9 @@ class SherpaOnnxRecognizer:
         self._validated_empty_asr = None
         self._sessions: dict[str, dict] = {}
 
+    def supports_acoustic_turn_reset(self) -> bool:
+        return self._config.turkish
+
     def _armed_at(self, session_id: str, now: float) -> bool:
         state = self._sessions.get(session_id)
         return bool(state and state["wake"] and now < state.get("armed_until", 0))
@@ -262,19 +267,29 @@ class SherpaOnnxRecognizer:
                 wake_detected = True
                 # Never replay wake-word samples as a command: avoids ASR echo.
         else:
-            asr_stream = state["asr_stream"]
-            if samples.size:
-                asr_stream.accept_waveform(16000, samples)
-            if end:
-                asr_stream.input_finished()
-            while self._asr.is_ready(asr_stream):
-                self._asr.decode_stream(asr_stream)
-            # For the approved Turkish path Core exposes only the final.
-            # Sherpa's GetResult converts/copies decoder output and normalizes
-            # text; reading it does not advance the online decoder. Keep
-            # decoding every frame but materialize text only on explicit end.
-            if end or not self._config.turkish:
-                transcript = self._result_text(self._asr.get_result(asr_stream), "text")[:8000]
+            try:
+                asr_stream = state["asr_stream"]
+                if samples.size:
+                    asr_stream.accept_waveform(16000, samples)
+                if end:
+                    asr_stream.input_finished()
+                while self._asr.is_ready(asr_stream):
+                    self._asr.decode_stream(asr_stream)
+                # For the approved Turkish path Core exposes only the final.
+                # Sherpa's GetResult converts/copies decoder output and normalizes
+                # text; reading it does not advance the online decoder. Keep
+                # decoding every frame but materialize text only on explicit end.
+                if end or not self._config.turkish:
+                    transcript = self._result_text(self._asr.get_result(asr_stream), "text")[:8000]
+            except Exception as exc:
+                # A native error can leave the decoder partly fed or already
+                # finalized. Retire only this wake state before the PCM lock
+                # hands off, so an unrelated next packet cannot inherit it.
+                if self._sessions.get(session_id) is state:
+                    self._sessions.pop(session_id)
+                if self._config.turkish:
+                    raise AcousticTurnLost("Yerel sesli istek tamamlanamadı.") from exc
+                raise
         if wake_detected:
             state["armed_until"] = time.monotonic() + 10
         if end:

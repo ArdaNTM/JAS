@@ -10,20 +10,22 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
-assert.ok(args.length === 0 || args.length === 2 && ["--deferred-diagnostics", "--input-startup", "--input-abandonment", "--catalog-cancel", "--capture-warm", "--native-endpoint", "--acoustic-restart"].includes(args[0]) && ["390", "1280"].includes(args[1]),
-  "Usage: verify-live-voice-core.mjs [--deferred-diagnostics|--input-startup|--input-abandonment|--catalog-cancel|--capture-warm|--native-endpoint|--acoustic-restart <390|1280>]");
+assert.ok(args.length === 0 || args.length === 2 && ["--deferred-diagnostics", "--input-startup", "--input-abandonment", "--catalog-cancel", "--capture-warm", "--native-endpoint", "--acoustic-restart", "--native-turn-recovery"].includes(args[0]) && ["390", "1280"].includes(args[1]),
+  "Usage: verify-live-voice-core.mjs [--deferred-diagnostics|--input-startup|--input-abandonment|--catalog-cancel|--capture-warm|--native-endpoint|--acoustic-restart|--native-turn-recovery <390|1280>]");
 const viewport = args[1];
 const abandonment = args[0] === "--input-abandonment";
 const catalogCancel = args[0] === "--catalog-cancel";
 const captureWarm = args[0] === "--capture-warm";
 const nativeEndpoint = args[0] === "--native-endpoint";
 const activeRestart = args[0] === "--acoustic-restart";
+const nativeRecovery = args[0] === "--native-turn-recovery";
 const browserCase = args[0] === "--input-startup" ? "acoustic-input-startup.mjs"
   : abandonment ? "acoustic-input-abandonment.mjs"
   : catalogCancel ? "acoustic-catalog-cancel.mjs"
   : captureWarm ? "acoustic-confirmed-capture-warm.mjs"
   : nativeEndpoint ? "acoustic-native-endpoint.mjs"
   : activeRestart ? "acoustic-active-restart.mjs"
+  : nativeRecovery ? "acoustic-native-turn-recovery.mjs"
   : viewport ? "acoustic-and-deferred-diagnostics.mjs" : "verified-voice-core.mjs";
 const ui = fileURLToPath(new URL("../", import.meta.url));
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -78,7 +80,8 @@ try {
       ...(catalogCancel ? { AURA_BROWSER_TEST_CATALOG_CANCEL: "1" } : {}),
       ...(captureWarm ? { AURA_BROWSER_TEST_CAPTURE_WARM: "1" } : {}),
       ...(nativeEndpoint ? { AURA_BROWSER_TEST_NATIVE_ENDPOINT: "1" } : {}),
-      ...(activeRestart ? { AURA_BROWSER_TEST_ACTIVE_RESTART: "1" } : {}) }, stdio: ["ignore", "pipe", "inherit"] });
+      ...(activeRestart ? { AURA_BROWSER_TEST_ACTIVE_RESTART: "1" } : {}),
+      ...(nativeRecovery ? { AURA_BROWSER_TEST_NATIVE_TURN_RECOVERY: "1" } : {}) }, stdio: ["ignore", "pipe", "inherit"] });
   const reader = createInterface({ input: suite.process.stdout, crlfDelay: Infinity });
   let readinessDeadline;
   let corePort;

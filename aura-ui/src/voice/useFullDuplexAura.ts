@@ -44,6 +44,7 @@ export type AcousticStopReason = "audio-link" | "input-path" | "output-disabled"
 const MAX_QUEUED_REPLY_AUDIO_PARTS = 12;
 class LocalVoiceStartError extends Error {}
 class LocalAcousticSessionClosing extends LocalVoiceStartError {}
+class LocalAcousticTurnLost extends Error {}
 
 async function retireCoreVoiceSession(id: string, exactLocal = false): Promise<boolean> {
   const close = new AbortController();
@@ -91,9 +92,16 @@ async function postJson<T>(path: string, body: unknown, signal?: AbortSignal, ex
         && bodyDetail.code === "live_voice_model_unverified") {
         throw new LocalVoiceStartError("Onaylı yerel sohbet modeli bulunamadı veya değişti. Mikrofon açılmadı.");
       }
+      if ((path === "/api/speech/sessions/pcm" || path === "/api/speech/sessions/pcm-batch")
+        && response.status === 409 && body && typeof body === "object" && "session_id" in body
+        && bodyDetail && typeof bodyDetail === "object" && "code" in bodyDetail
+        && bodyDetail.code === "local_acoustic_turn_lost" && "session_id" in bodyDetail
+        && bodyDetail.session_id === body.session_id && Object.keys(bodyDetail).length === 2) {
+        throw new LocalAcousticTurnLost();
+      }
       if (typeof bodyDetail === "string" && bodyDetail) detail = bodyDetail;
     } catch (error) {
-      if (error instanceof LocalVoiceStartError) throw error;
+      if (error instanceof LocalVoiceStartError || error instanceof LocalAcousticTurnLost) throw error;
       // Keep the bounded status message if the response isn't JSON.
     }
     throw new Error(detail);
@@ -749,7 +757,7 @@ export function useFullDuplexAura(
       const stoppedBeforeThisStart = acousticConversation ? activeAcousticRetirement.current : null;
       const requestStart = () => postJson<{
         session_id?: string; state?: string; acoustic_chat?: boolean; acoustic_start_ready?: unknown;
-        pcm_batch_max?: number; targeted_interrupt?: boolean;
+        pcm_batch_max?: number; targeted_interrupt?: boolean; acoustic_turn_reset?: unknown;
       }>(
         "/api/speech/sessions", { session_id: id, confirmed: true, ...(acousticConversation ? { acoustic_chat: true } : {}) },
         undefined, acousticConversation,
@@ -872,6 +880,13 @@ export function useFullDuplexAura(
         let unsafeWake = false;
         let resetEpoch = acousticCutEpoch.current;
         let lastFrameAt: number | null = null;
+        const canRecoverTurn = acousticConversation && acknowledged.acoustic_turn_reset === 1;
+        let resetNumber = 0;
+        let waitingForInputReset: { id: number; timer: ReturnType<typeof setTimeout> } | null = null;
+        controller.signal.addEventListener("abort", () => {
+          if (waitingForInputReset) clearTimeout(waitingForInputReset.timer);
+          waitingForInputReset = null;
+        }, { once: true });
         const currentCapture = () => !pcmRetired && sessionIdRef.current === id && pcmModeRef.current;
         const retire = (message = "Mikrofon akışı kesildi. Eksik ses gönderilmedi; yeniden başlatabilirsin.") => {
           if (!currentCapture()) return;
@@ -976,7 +991,7 @@ export function useFullDuplexAura(
           }
         }
 
-        const transport = orderedAcousticPcmTransport({
+        const transport: ReturnType<typeof orderedAcousticPcmTransport> = orderedAcousticPcmTransport({
           maxBatch: acousticConversation && acknowledged.pcm_batch_max === 3 ? 3 : 1,
           now: () => performance.now(), isCurrent: currentCapture, onFault: retire,
           send: async (frames, isFresh) => {
@@ -993,22 +1008,41 @@ export function useFullDuplexAura(
             if (!belongsToCapture()) return;
             let results: readonly AcousticPcmResult[];
             const dispatchedAt = performance.now();
-            if (frames.length === 1) {
-              const reply = await postJson<AcousticPcmResult>("/api/speech/sessions/pcm", {
-                session_id: id, ...pcmWireFrame(frames[0]), ...(acousticConversation ? { confirmed: true } : {}),
-              }, controller.signal);
+            try {
+              if (frames.length === 1) {
+                const reply = await postJson<AcousticPcmResult>("/api/speech/sessions/pcm", {
+                  session_id: id, ...pcmWireFrame(frames[0]), ...(acousticConversation ? { confirmed: true } : {}),
+                }, controller.signal);
+                if (!belongsToCapture()) return;
+                const checked = acousticConversation ? checkedSinglePcm(reply, id, frames[0]) : reply;
+                if (!checked) throw new LocalVoiceStartError("Yerel akustik paket yanıtı doğrulanamadı.");
+                results = [checked];
+              } else {
+                const reply = await postJson<unknown>("/api/speech/sessions/pcm-batch", {
+                  session_id: id, confirmed: true, frames: frames.map(pcmWireFrame),
+                }, controller.signal);
+                if (!belongsToCapture()) return;
+                const checked = checkedPcmBatch(reply, id, frames);
+                if (!checked) throw new LocalVoiceStartError("Yerel akustik paket yanıtı doğrulanamadı.");
+                results = checked;
+              }
+            } catch (error) {
+              if (!(canRecoverTurn && error instanceof LocalAcousticTurnLost)) throw error;
               if (!belongsToCapture()) return;
-              const checked = acousticConversation ? checkedSinglePcm(reply, id, frames[0]) : reply;
-              if (!checked) throw new LocalVoiceStartError("Yerel akustik paket yanıtı doğrulanamadı.");
-              results = [checked];
-            } else {
-              const reply = await postJson<unknown>("/api/speech/sessions/pcm-batch", {
-                session_id: id, confirmed: true, frames: frames.map(pcmWireFrame),
-              }, controller.signal);
-              if (!belongsToCapture()) return;
-              const checked = checkedPcmBatch(reply, id, frames);
-              if (!checked) throw new LocalVoiceStartError("Yerel akustik paket yanıtı doğrulanamadı.");
-              results = checked;
+              // Server has already retired this exact wake. Locally fence
+              // every queued block, including port messages not yet received.
+              resetEpoch = ++acousticCutEpoch.current;
+              transport.discardPending();
+              wakeAccepted = false;
+              unsafeWake = false;
+              setWakeDetected(false);
+              setTranscript("");
+              setCaptureTiming(null);
+              setMessage("Önceki sesli istek atılıyor.");
+              const reset = ++resetNumber;
+              waitingForInputReset = { id: reset, timer: setTimeout(() => retire(), ACOUSTIC_CAPTURE_DEADLINE_MS) };
+              node.port.postMessage({ discardAfterNativeTurn: reset });
+              return;
             }
             for (let i = 0; i < results.length; i++) {
               if (!belongsToCapture()) return;
@@ -1018,9 +1052,17 @@ export function useFullDuplexAura(
         });
         controller.signal.addEventListener("abort", transport.cancel, { once: true });
         node.onprocessorerror = () => retire();
-        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number; endFrame?: unknown }>) => {
+        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number; endFrame?: unknown; nativeTurnDiscarded?: unknown }>) => {
           if (!currentCapture()) return;
           const frame = event.data;
+          if (frame && typeof frame === "object" && "nativeTurnDiscarded" in frame) {
+            if (!waitingForInputReset || frame.nativeTurnDiscarded !== waitingForInputReset.id
+              || Object.keys(frame).length !== 1) { retire(); return; }
+            clearTimeout(waitingForInputReset.timer);
+            waitingForInputReset = null;
+            setMessage("Bu sesli istek tamamlanmadı. Mikrofon açık; yeni bir istek için Hey AURA de.");
+            return;
+          }
           const now = performance.now();
           if (!frame || frame.captureFault || !(frame.frames instanceof ArrayBuffer)
             || frame.frames.byteLength !== 6400 || typeof frame.end !== "boolean"
@@ -1039,6 +1081,7 @@ export function useFullDuplexAura(
           }
           if (watch && !watch.frame()) return;
           lastFrameAt = now;
+          if (waitingForInputReset) return;
           transport.push({
             frames: frame.frames, end: frame.end, quietTailMs: frame.quietTailMs,
             workletDeliveryMs,

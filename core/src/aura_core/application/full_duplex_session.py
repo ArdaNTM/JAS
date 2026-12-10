@@ -17,6 +17,7 @@ from datetime import datetime, time
 from typing import Any, Callable, Coroutine, Mapping, Protocol
 from uuid import uuid4
 
+from aura_core.voice import AcousticTurnLost
 from aura_core.application.voice_event_wake import CorrelatedVoiceEvent, wake_idle_voice_bridge
 from aura_core.kernel.events import EventBus, EventPriority, KernelEvent
 from aura_core.mcp.gateway import MCPGateway, MCPGatewayRequest
@@ -631,6 +632,10 @@ class FullDuplexSessionManager:
     def supports_scoped_cut(self, session_id: str) -> bool:
         return self.permits_pcm_batch(session_id) and callable(getattr(self._player, "stop_request", None))
 
+    def supports_acoustic_turn_reset(self, session_id: str) -> bool:
+        supported = getattr(self._recognizer, "supports_acoustic_turn_reset", None)
+        return bool(self.permits_pcm_batch(session_id) and callable(supported) and supported())
+
     def permits_pcm_batch(self, session_id: str) -> bool:
         return bool(self._acoustic_pcm_batch and not self._closing
                     and self._session_id == session_id and self._state != "idle")
@@ -771,8 +776,12 @@ class FullDuplexSessionManager:
                 # startup, or negotiate batch optimizations for other providers.
                 from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
                 if isinstance(self._recognizer, SherpaOnnxRecognizer) and self._recognizer.acoustic_batch_ready(session_id):
-                    decoded = await self._recognizer.consume_acoustic_batch(
-                        frames, session_id=session_id, current=lambda: self._pcm_current(session_id, epoch))
+                    try:
+                        decoded = await self._recognizer.consume_acoustic_batch(
+                            frames, session_id=session_id, current=lambda: self._pcm_current(session_id, epoch))
+                    except AcousticTurnLost:
+                        await self._forget_failed_acoustic_pcm(session_id, epoch)
+                        raise
                     if len(decoded) > len(frames):
                         raise RuntimeError("Invalid acoustic PCM batch result")
                     async with self._lock:
@@ -811,6 +820,12 @@ class FullDuplexSessionManager:
         return {"wake_detected": bool(result.get("wake_detected")), "transcript": transcript,
                 "listening": bool(result.get("listening")), "complete": end}
 
+    async def _forget_failed_acoustic_pcm(self, sid: str, epoch: int) -> None:
+        async with self._lock:
+            if not self._pcm_current(sid, epoch):
+                raise RuntimeError("PCM speech session ended during recognition")
+            self._transcript = ""
+
     async def _decode_pcm(self, payload: bytes, *, end: bool, sid: str, epoch: int,
                           accepted_at: float | None = None) -> dict[str, object]:
         if not self._pcm_current(sid, epoch):
@@ -818,7 +833,11 @@ class FullDuplexSessionManager:
         if not hasattr(self._recognizer, "consume_pcm"):
             raise RuntimeError("Streaming PCM provider is unavailable")
         started = clock.perf_counter() if accepted_at is None else accepted_at
-        result = await self._recognizer.consume_pcm(payload, session_id=sid, end=end)
+        try:
+            result = await self._recognizer.consume_pcm(payload, session_id=sid, end=end)
+        except AcousticTurnLost:
+            await self._forget_failed_acoustic_pcm(sid, epoch)
+            raise
         async with self._lock:
             if not self._pcm_current(sid, epoch):
                 raise RuntimeError("PCM speech session ended during recognition")
