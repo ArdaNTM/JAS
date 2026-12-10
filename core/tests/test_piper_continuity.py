@@ -106,6 +106,29 @@ def test_actual_worker_restart_reported_after_owner_cut_before_following_request
     asyncio.run(verify())
 
 
+async def observe_terminal_retirement(observe, expected, *, deadline=3.0):
+    """Distinguish a bounded diagnostic read miss from a worker state.
+
+    The gate still requires two authenticated terminal observations. Busy,
+    missing, and contradictory observation states cannot be made green.
+    """
+    terminal = {"state": expected, "recovery_enabled": True, "read": "observed"}
+    restarting = {"state": "restarting", "recovery_enabled": True, "read": "observed"}
+    timed_read = {"state": "unconfirmed", "read": "read_timeout", "recovery_enabled": None}
+    seen_terminal = consecutive = False
+    async with asyncio.timeout(deadline):
+        while True:
+            observed = await observe()
+            if observed == terminal:
+                if consecutive:
+                    return observed
+                consecutive = seen_terminal = True
+            else:
+                assert observed == timed_read or (not seen_terminal and observed == restarting), observed
+                consecutive = False
+            await asyncio.sleep(.005)
+
+
 @pytest.mark.parametrize(("unconfirmed", "expected"), [("0", "timeout"), ("1", "unconfirmed")])
 def test_owner_observes_restart_until_timed_out_child_retirement_is_known(tmp_path, unconfirmed, expected):
     async def verify():
@@ -136,11 +159,9 @@ def test_owner_observes_restart_until_timed_out_child_retirement_is_known(tmp_pa
                 assert await status(http) == {"state":"restarting", "recovery_enabled":True, "read":"observed"}
                 assert await status(http) == {"state":"restarting", "recovery_enabled":True, "read":"observed"}
                 release.touch()
-                async with asyncio.timeout(3):
-                    while (observed := await status(http))["state"] == "restarting":
-                        await asyncio.sleep(.005)
-                assert observed == {"state":expected, "recovery_enabled":True, "read":"observed"}
-                assert await status(http) == observed
+                assert await observe_terminal_retirement(lambda: status(http), expected) == {
+                    "state": expected, "recovery_enabled": True, "read": "observed",
+                }
                 assert read_trace(events) == [
                     {"kind": "spawn", "pid": old}, {"kind": "ready", "pid": old},
                     {"kind": "synthesize", "pid": old}, {"kind": "spawn", "pid": replacement},
@@ -189,4 +210,39 @@ def test_registered_generic_provider_cannot_be_read_as_bundled_antalia(tmp_path)
             assert reply.status_code == 200 and "piper_continuity" not in reply.json()
             assert not reads.exists()
             assert [row["kind"] for row in read_trace(events)] == ["spawn", "ready"] and played == []
+    asyncio.run(verify())
+
+
+def test_retirement_observer_does_not_promote_a_read_timeout_to_confirmed_state():
+    async def verify():
+        timed_read = {"state":"unconfirmed","read":"read_timeout","recovery_enabled":None}
+        terminal = {"state":"timeout","read":"observed","recovery_enabled":True}
+        observations = iter([
+            timed_read, {"state":"restarting","read":"observed","recovery_enabled":True},
+            terminal, timed_read, terminal, terminal,
+        ])
+        async def sample():
+            return next(observations)
+        assert await observe_terminal_retirement(sample, "timeout") == terminal
+        assert list(observations) == []
+
+        async def always_uncertain():
+            return timed_read
+        with pytest.raises(TimeoutError):
+            await observe_terminal_retirement(always_uncertain, "timeout", deadline=.03)
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize("bad", [
+    {"state":"ready","read":"observed","recovery_enabled":True},
+    {"state":"unconfirmed","read":"provider_busy","recovery_enabled":None},
+    {"state":"restarting","read":"observed","recovery_enabled":True},
+])
+def test_retirement_observer_rejects_lifetime_or_authorization_regression(bad):
+    async def verify():
+        observations = iter([{"state":"timeout","read":"observed","recovery_enabled":True},bad])
+        async def sample():
+            return next(observations)
+        with pytest.raises(AssertionError):
+            await observe_terminal_retirement(sample, "timeout")
     asyncio.run(verify())

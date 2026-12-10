@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T00:49:46.815699+00:00",
-  "git_commit": "e37e922b1c202144e673a25651ed972b4c7692ef",
+  "generated_at": "2026-12-10T00:52:31.425503+00:00",
+  "git_commit": "cdedd58e327de0b2a9287852bc4f2d06b9a1f735",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:48ee009902fa33c273b3efc1ace2e4f843843e805c674d233664a5591e114584",
-  "file_count": 1273,
+  "release_digest": "sha256:446cfc65146a5d38adce826b861e491eb38caa102901267e4c8dd84939116dce",
+  "file_count": 1274,
   "files": [
     {
       "path": ".gitattributes",
@@ -1838,7 +1838,7 @@
     },
     {
       "path": "aura-ui/src/spatial/startInspectedDerinPreview.ts",
-      "sha256": "c9a6c65d2491f54a19d1f3def7c6f873aebb42bae33fe05143eccf0c6c4ee23c"
+      "sha256": "ff96e91c2ab45850cf23ff948a1b58313c79f64041d9d7162e45b5cb90aa06a8"
     },
     {
       "path": "aura-ui/src/spatial/storyBenchDraft.ts",
@@ -2526,7 +2526,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "3824c694d21d1e4cd3aef1306594732e92eab514f9fb36cafd287445c7cdd8d6"
+      "sha256": "137f2b74834437d34ff11f55ba442690f67d663f61534d7f341b8c75d7c75a7e"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -4787,6 +4787,10 @@
     {
       "path": "core/tests/test_owner_enrollment.py",
       "sha256": "ae6a900a5bb0ec6c4c9521b79f62f6afbbc443438d27c6b3814a7e095d054cff"
+    },
+    {
+      "path": "core/tests/test_piper_continuity.py",
+      "sha256": "d59c70018caaad5c91b94163eccc308909c170690a2da0a13ecfdd9fa873f7f3"
     },
     {
       "path": "core/tests/test_real_hardware_osworld.py",

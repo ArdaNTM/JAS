@@ -141,6 +141,7 @@ export async function startInspectedDerinPreview(host: HTMLDivElement, file: Fil
         camera.position.copy(center).addScaledVector(depth,r);
         camera.lookAt(center);
       }else{
+        if(camera.far!==10){camera.far=10;camera.updateProjectionMatrix();}
         const r=height*.50;
         const target=box.min.y+height*.891;
         camera.position.set(center.x+Math.sin(yaw)*r,target+height*.047,Math.cos(yaw)*r+center.z);
