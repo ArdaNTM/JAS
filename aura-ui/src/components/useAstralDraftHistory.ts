@@ -26,7 +26,7 @@ export function useAstralDraftHistory({ value, active, blocked, onEdit, inputRef
   }
 
   useLayoutEffect(() => {
-    if (!active) {
+    if (!active || blocked) {
       pendingEdit.current = null;
       pendingSelection.current = null;
       composing.current = null;
@@ -43,7 +43,7 @@ export function useAstralDraftHistory({ value, active, blocked, onEdit, inputRef
     if (active && editor && selection?.value === editor.value) {
       editor.setSelectionRange(selection.selection.start, selection.selection.end, selection.selection.direction);
     }
-  }, [active, history, value]);
+  }, [active, blocked, history, value]);
 
   function step(direction: DraftHistoryStep, editor: Editor) {
     if (!active || blocked || composing.current || editor.closest("[hidden]")) return;
@@ -72,7 +72,7 @@ export function useAstralDraftHistory({ value, active, blocked, onEdit, inputRef
         }
         return;
       }
-      if (active && input.target === editor && !input.isComposing) pendingEdit.current = snapshot(editor);
+      if (active && !blocked && input.target === editor && !input.isComposing) pendingEdit.current = snapshot(editor);
     }
     form.addEventListener("beforeinput", beforeInput, true);
     return () => form.removeEventListener("beforeinput", beforeInput, true);
@@ -106,7 +106,7 @@ export function useAstralDraftHistory({ value, active, blocked, onEdit, inputRef
   function endComposition(editor: Editor, time: number) {
     const before = composing.current;
     composing.current = null;
-    if (!before || !active) return;
+    if (!before || !active || blocked) return;
     const after = snapshot(editor);
     history.record(before, after, "composition", time);
     publish();
