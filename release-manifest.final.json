@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T04:10:08.305232+00:00",
-  "git_commit": "057619037c8681703e8ac17e5ec97c17494024a7",
+  "generated_at": "2026-12-10T04:39:51.743649+00:00",
+  "git_commit": "ba0d93befd4eb2b36b69e19e91ed420da51f0516",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8ec1745c945802cf29626854b3786bdc618cb2ada985919dade4fab4074bb8a7",
-  "file_count": 1280,
+  "release_digest": "sha256:7204e66ef9271f9bd28550dfdc9e055710d27e49fcfbdbed7de5cff4035cb5fb",
+  "file_count": 1281,
   "files": [
     {
       "path": ".gitattributes",
@@ -186,7 +186,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "106fa3799d91894a90c169d1cb528dad491d4ad4258e53c224f7145db54f25e0"
+      "sha256": "7c2caa1357c266cdbc2add6fb860c39adc68388406e563627fcdd52561cc79e0"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -2246,7 +2246,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "567518ccb53d463fafc0708094c996a963056860f656380036f9a24060f65cf6"
+      "sha256": "c7350071c9282d9e72de0ad392a1de1644b0472d2628d2641cd6edd9e747369c"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -2295,6 +2295,10 @@
     {
       "path": "aura-ui/tests/browser/acoustic-native-turn-recovery.mjs",
       "sha256": "18476de828607984b8e7568fa2d6cbdf0351d1e09088cdaed76f709dca76de3e"
+    },
+    {
+      "path": "aura-ui/tests/browser/acoustic-targeted-interrupt.mjs",
+      "sha256": "6d9df23366b55dd1c52566df9a23dd146c761c0e69144490130cc30f34aed467"
     },
     {
       "path": "aura-ui/tests/browser/fixtures/live_voice_core.py",
@@ -2546,7 +2550,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "2386d357df38b08ce6cb7dc1d777db6c65dc954f5d3d088a581115225ad953d1"
+      "sha256": "6cd5443e254f470e1e0a05dfe9c8ffdf978829127f717a1c73fc1bdfafd82f99"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",

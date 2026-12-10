@@ -189,6 +189,7 @@ export function useFullDuplexAura(
   const acousticCapture = useRef(false);
   const acousticOpening = useRef(false);
   const acousticCutEpoch = useRef(0);
+  const acousticAddressEpoch = useRef(0);
   const playerRef = useRef<HTMLAudioElement | null>(null);
   const orderedPlaybackRef = useRef<OrderedAudioPlayback | null>(null);
   const retireOrderedPlayback = useCallback(() => {
@@ -400,6 +401,8 @@ export function useFullDuplexAura(
     stopPlayer(); // Stop the browser audio synchronously, before awaiting the API.
     // Once negotiated, a missing target is local-only, never an old session-wide cut.
     if (!id || (scoped && !target)) return;
+    const cutPlaybackEpoch = playbackEpoch.current;
+    const cutAddressEpoch = acousticAddressEpoch.current;
     const token = globalThis.crypto?.randomUUID?.();
     const locallyApplied = token && locallyAppliedInterrupts.current.add(token, performance.now());
     try {
@@ -410,7 +413,12 @@ export function useFullDuplexAura(
         ...(target ? { target_speech_request_id: target } : {}),
       });
     } catch {
-      if (cancelInference && sessionIdRef.current === id) {
+      // An old targeted cut cannot report a failure against a later turn.
+      // Keep genuine current and unscoped failures visible; do not change
+      // cancellation, speech tickets, model history or microphone state.
+      const superseded = scoped && (playbackEpoch.current !== cutPlaybackEpoch
+        || acousticAddressEpoch.current !== cutAddressEpoch || latestSpeechRequest.current !== null);
+      if (cancelInference && sessionIdRef.current === id && !superseded) {
         setMessage("Ses bu cihazda durdu; yerel sunucu kesme isteğine yanıt vermedi.");
       }
     }
@@ -950,6 +958,7 @@ export function useFullDuplexAura(
             if (echoCancellation && speakingRef.current && (!acousticConversation || matchesPlayingReply)) {
               void interrupt(true, id);
             }
+            if (acousticConversation && !unsafeWake) acousticAddressEpoch.current += 1;
             setMessage("Uyandırma algılandı. Henüz komut gönderilmedi.");
           }
           if (frame.end) {

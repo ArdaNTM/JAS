@@ -198,6 +198,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "aura-ui" / "tests" / "browser" / "acoustic-native-endpoint.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "acoustic-native-turn-recovery.mjs",
         ROOT / "aura-ui" / "scripts" / "verify-native-turn-worklet-reset.mjs",
+        ROOT / "aura-ui" / "tests" / "browser" / "acoustic-targeted-interrupt.mjs",
         ROOT / "aura-ui" / "scripts" / "verify-story-portrait-roster-project.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "acoustic-active-restart.mjs",
         ROOT / "core" / "tests" / "verify_story_actor_recipe_review_handoff_native.py",
