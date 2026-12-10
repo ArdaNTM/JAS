@@ -1,0 +1,177 @@
+"""Manually open the exact detached Derin model in a first-party Godot reviewer."""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from story_actor_godot_preview import (
+    ACTOR, ASSETS, OVERLAY_LEAF, PLAN_LIMIT, POLICY_SHA, PROFILE, PROJECT, RECEIPT_SHA, STORY_SHA, fixed_file,
+)
+from story_actor_recipe_preflight import MORPHS, check_entries, digest, directory, encode, equal_hash, identity, need, open_regular
+from story_godot_export import StoryExportError, decode
+
+MODEL = "karakter.glb"
+STUB = "project.godot"
+MOTOR_BYTES = 184_000_000
+MOTOR_NAME = re.compile(r"godot[0-9A-Za-z._-]{0,80}\Z", re.I)
+REVIEWER_SHA = "7f9a9aa68c53585c2ceb24f4b1860b9e0cab000776168a06fca945bbef90d723"
+REVIEWER = Path(__file__).resolve().with_name("story_actor_review") / "review.gd"
+PROJECT_ROOT = {OVERLAY_LEAF, MODEL, STUB}
+RUNTIME_PROJECT = b'config_version=5\n\n[application]\nconfig/name="AURA: Derin portre inceleme"\n\n[display]\nwindow/size/viewport_width=1100\nwindow/size/viewport_height=750\nwindow/stretch/mode="canvas_items"\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
+# Do not pass account tokens, developer tool settings, active project
+# arguments, or user plugin variables to the manually selected engine.
+DISPLAY_ENV = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "LANG", "LC_ALL",
+               "WINDIR", "SYSTEMROOT", "SystemDrive")
+PROFILE_PATHS = ("XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "HOME", "APPDATA", "LOCALAPPDATA")
+
+
+@dataclass(frozen=True)
+class Verified:
+    root: Path
+    plan: bytes
+    plan_sha: str
+    glb: bytes
+
+
+def fields(actual, wanted):
+    need(type(actual) is dict and set(actual) == set(wanted), "İnceleme bildiriminin kesin alanları eşleşmiyor.")
+
+
+def stamp(raw):
+    need(equal_hash(raw, raw), "İnceleme bildirimi beklenen SHA-256 izini taşımıyor.")
+
+
+def check_plan(raw):
+    doc = decode(raw)
+    fields(doc, ("surum", "profil", "politika_sha256", "karakter", "oyku_sha256", "sanat_teslim_sha256",
+                 "hedef_baglami", "glb", "inceleme", "orijinal_proje_degistirilir", "uretim_yetkisi"))
+    model = {"dosya": MODEL, "bayt": ASSETS[MODEL][0], "sha256": ASSETS[MODEL][1]}
+    inspection = {"ag_sayisi": 9, "kemik_sayisi": 53, "mimikler": sorted(MORPHS), "animasyon_klipleri": []}
+    need(raw == encode(doc) and type(doc["surum"]) is int and doc["surum"] == 1
+         and doc["profil"] == PROFILE and doc["politika_sha256"] == POLICY_SHA
+         and doc["karakter"] == ACTOR and doc["oyku_sha256"] == STORY_SHA
+         and doc["sanat_teslim_sha256"] == RECEIPT_SHA and doc["uretim_yetkisi"] is False
+         and doc["orijinal_proje_degistirilir"] is False
+         and encode(doc["glb"]) == encode(model) and encode(doc["inceleme"]) == encode(inspection),
+         "Bu önizleme yalnız sabit yerel Derin teslimini ve yedi onaylı mimiği açar.")
+    target = doc["hedef_baglami"]
+    fields(target, ("mekan_kimligi","proje_paketi","proje_sha256","sahne_kimligi","teslim_sha256",
+                    "var_olan_karakter","var_olan_sahne"))
+    ordinal = target["proje_paketi"]
+    need(type(ordinal) is int and 1 <= ordinal <= 9999 and target["mekan_kimligi"] == "hangar"
+         and target["sahne_kimligi"] == f"p{ordinal:04d}-hangar",
+         "Ayrık inceleme özgün Derin mekânının kapsamını değiştiremez.")
+    stamp(target["proje_sha256"])
+    stamp(target["teslim_sha256"])
+    for key in ("var_olan_karakter", "var_olan_sahne"):
+        metadata = target[key]
+        fields(metadata, ("bayt", "sha256"))
+        need(type(metadata["bayt"]) is int and 0 < metadata["bayt"] < 100_000_000, "Özgün kayıt dosyasının boyutu geçersiz.")
+        stamp(metadata["sha256"])
+
+
+def verify(package, approved):
+    stamp(approved)
+    root = directory(package)
+    original = identity(root.stat())
+    check_entries(root, PROJECT_ROOT)
+    _, raw = fixed_file(root / OVERLAY_LEAF, PLAN_LIMIT, approved)
+    check_plan(raw)
+    _, stub = fixed_file(root / STUB, 1024, digest(PROJECT))
+    need(stub == PROJECT, "Ayrık paket yalnız etkisiz ilk taraf proje dosyasını taşımalı.")
+    box, glb = fixed_file(root / MODEL, ASSETS[MODEL][0], ASSETS[MODEL][1])
+    need(box["bayt"] == ASSETS[MODEL][0], "Onaylı GLB boyutu değişti.")
+    check_entries(root, PROJECT_ROOT)
+    need(identity(root.stat()) == original, "Ayrık klasör okuma sırasında değişti.")
+    return Verified(root, raw, approved, glb)
+
+
+def stage(package, path):
+    # The approved directory is never a Godot project root here. Its inert
+    # stub, glTF import settings, and files cannot point to a script.
+    _, reviewer = fixed_file(REVIEWER, 60_000, REVIEWER_SHA)
+    for key, raw in (
+        (STUB, RUNTIME_PROJECT), (OVERLAY_LEAF, package.plan), (MODEL, package.glb), ("review.gd", reviewer),
+    ):
+        with (path / key).open("xb") as stream:
+            stream.write(raw)
+
+
+def checked_engine(path, approved):
+    stamp(approved)
+    need(path.is_absolute() and MOTOR_NAME.fullmatch(path.name),
+         "Godot motoru için açık, mutlak yerel çalıştırılabilir dosya yolunu seç.")
+    root = directory(path.parent)
+    exact = root / path.name
+    before = identity(exact.lstat())
+    observed, header, _ = open_regular(exact, MOTOR_BYTES)
+    native = (b"\x7fELF", b"MZ", bytes.fromhex("cffaedfe"), bytes.fromhex("feedfacf"), bytes.fromhex("cafebabe"))
+    need(header.startswith(native) and os.access(exact, os.X_OK) and equal_hash(approved, observed["sha256"])
+         and identity(exact.lstat()) == before,
+         "Godot ikilisi, biçimi veya kesin yerel motor izi eşleşmiyor.")
+    return exact, before
+
+
+def temporary_parent(source):
+    def outside(candidate):
+        path = candidate.resolve()
+        need(source != path and source not in path.parents,
+             "Motorun geçici klasörü onaylı ayrık paketin içine yerleştirilemez.")
+        return path
+
+    # tempfile.gettempdir() probes candidate folders by writing files. Reject
+    # a misplaced user TEMP before anything can touch the chosen three leaves
+    # or their directory. POSIX uses its standard temp area without probing.
+    for key in ("TMPDIR", "TEMP", "TMP"):
+        if os.environ.get(key):
+            outside(Path(os.environ[key]))
+    default = Path(os.environ.get("TEMP", "")) if os.name == "nt" else Path("/tmp")
+    need(default.is_absolute(), "Ayrık inceleme için var olan bir yerel sistem geçici klasörü gerekli.")
+    return directory(outside(default))
+
+
+def run(package, engine, engine_pin, proof=False):
+    executable, fingerprint = checked_engine(engine, engine_pin)
+    parent = temporary_parent(package.root)
+    with tempfile.TemporaryDirectory(prefix="aura-tek-derin-inceleme-", dir=parent) as work:
+        root = Path(work)
+        staged = root / "inceleme"
+        staged.mkdir(mode=0o700)
+        stage(package, staged)
+        env = {key: os.environ[key] for key in DISPLAY_ENV if key in os.environ}
+        for key in PROFILE_PATHS:
+            own = root / key
+            own.mkdir(mode=0o700)
+            env[key] = str(own)
+        argv = [str(executable), "--path", str(staged), "--script", "res://review.gd", "--audio-driver", "Dummy"]
+        if proof:
+            argv += ["--headless"]
+        argv += ["--", package.plan_sha, "kanit" if proof else "incele"]
+        need(identity(executable.lstat()) == fingerprint, "Sabit yerel motor çalıştırmadan önce değişti.")
+        return subprocess.run(argv, stdin=subprocess.DEVNULL, env=env, timeout=100 if proof else None,
+                              check=False).returncode
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ayrik", required=True, type=Path, help="Hazırlanmış üç etkisiz yerel dosya.")
+    parser.add_argument("--onay", required=True, help="İncelenen kesin planın SHA-256 izi.")
+    parser.add_argument("--godot", required=True, type=Path, help="Açıkça seçilen kurulu Godot ikilisinin mutlak yolu.")
+    parser.add_argument("--motor-onayi", required=True, help="Açıkça seçilen Godot ikilisinin SHA-256 izi.")
+    parser.add_argument("--kanit", action="store_true", help="Yerel Godot denetiminde arayüz sinyallerini sınayıp çık.")
+    args = parser.parse_args()
+    try:
+        result = run(verify(args.ayrik, args.onay), args.godot, args.motor_onayi, args.kanit)
+        if result:
+            parser.exit(2, "Sabit yerel Godot incelemesi tamamlanmadı. Kaynak dosyalar değiştirilmedi.\n")
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, StoryExportError, subprocess.TimeoutExpired) as error:
+        parser.exit(1, f"Yalıtılmış Godot portre incelemesi açılamadı: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
