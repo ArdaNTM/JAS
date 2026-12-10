@@ -289,6 +289,24 @@ try {
     assert.ok(!produced.pending.includes(token));
     assert.deepEqual(writes.map(item=>item.path),[...expectedBeforeResume,api+"/durum",api+"/durum",api+"/uret"]);
     assert.deepEqual(writes.at(-1).body,selected);
+    const recovery=local.getByRole("button",{name:"Bu üretimin sonucunu yeniden doğrula",exact:true});
+    if(width===390){
+      const afterFailure=writes.length;
+      assert.equal(await execute.isDisabled(),true,"an uncertain outcome must not leave the original post armed");
+      assert.equal(await confirm.isChecked(),false);
+      await recovery.waitFor();
+      assert.equal(writes.length,afterFailure,"no automatic status check or retry");
+      await recovery.click();
+      await result.getByText(/mevcut yerel paket tekrar doğrulandı; yeni üretim yapılmadı/u).waitFor();
+      assert.equal(await result.evaluate(el=>document.activeElement===el),true);
+      assert.equal(await digest.textContent(),acknowledgedProduction.makbuz.manifest_sha256);
+      assert.deepEqual(writes.slice(afterFailure),[{path:api+"/durum",body:selected},{path:api+"/makbuz",body:selected}]);
+      const afterRecovery=await observe();
+      assert.equal(afterRecovery.blender_starts,produced.blender_starts);
+      assert.deepEqual(afterRecovery.packages,produced.packages);
+    }else{
+      assert.equal(await recovery.count(),0,"a verified success must not suggest recovery");
+    }
     const replay=await request("/uret",selected);
     assert.equal(replay.status(),403);
     const status=await request("/durum",selected);
