@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T07:37:04.747520+00:00",
-  "git_commit": "092143d081b40dd33883dd15973d21b93e9acc61",
+  "generated_at": "2026-12-10T08:09:47.127681+00:00",
+  "git_commit": "147747569fe8057d742e530093447797107d5b74",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:dab9c75da187bba4d91c6d38ff649dfe7c87cf1e37125a021a6565efe6e69951",
-  "file_count": 1284,
+  "release_digest": "sha256:8f2a8e0723aa0a6c1a326df05810c7f9d6d99e9ba822b8fa7023245cffa08aef",
+  "file_count": 1285,
   "files": [
     {
       "path": ".gitattributes",
@@ -119,6 +119,10 @@
     {
       "path": "aura-ui/scripts/local-acoustic-endpoint-evidence.mjs",
       "sha256": "fa0ffd91fd72070cba1ee041ca793cd830a4f0c530f2bb9ba01124596f957ad0"
+    },
+    {
+      "path": "aura-ui/scripts/verify-astral-gallery-reflow-reading.mjs",
+      "sha256": "d9320b2e7134ca5bbcb6ad6aad478cf80e5148a7d8008854fbc495e00771d8af"
     },
     {
       "path": "aura-ui/scripts/verify-astral-motion-interruption.mjs",
@@ -398,7 +402,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "cc7590ed0c3d954a68340262335b68f50d267cdf81bd20306f3c7eb982034a30"
+      "sha256": "80e5e860f09eb5fb2a3c955f83d1d41b09d35f3186a6027a09287aaf57eb4985"
     },
     {
       "path": "aura-ui/src/components/astralCrestDesign.ts",
@@ -506,7 +510,7 @@
     },
     {
       "path": "aura-ui/src/components/astralSurfaceReading.ts",
-      "sha256": "eacab6f13a6bd4254ec8c0bc4ce486798268b587cf3ce248edead0ad98c681ba"
+      "sha256": "01f38d2993a1702224f01512065a0068af88a1295bcbbd43a72754621bbb74c5"
     },
     {
       "path": "aura-ui/src/components/AstralSurfaceStudy.tsx",
@@ -2562,7 +2566,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "dbdb1061756559c14de706bd43fb5aa5163cc8f3a873c00c6fdaad87b71a74fb"
+      "sha256": "03a4d1d0bdc3c9745b2d8b3d364bb08538bbea432c342839e1c7900a1e2552e1"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",

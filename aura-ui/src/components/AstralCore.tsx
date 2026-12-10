@@ -13,6 +13,7 @@ import { createAstralLiveBands } from "./astralLiveBands.ts";
 import { positionAstralDisclosure, positionAstralInline, positionAstralPrivacySideLane, reserveAstralPrivacyClearance } from "./astralDisclosurePosition.ts";
 import AstralSignalGuide from "./AstralSignalGuide";
 import { astralGuideReadingInsets } from "./astralGuideReading";
+import { preserveAstralGalleryReading, releaseAstralGalleryEdge } from "./astralSurfaceReading";
 import AstralAppearancePanel from "./AstralAppearancePanel";
 import AstralCalmControl from "./AstralCalmControl";
 import { restoreAstralDisclosureFocus } from "./astralDisclosureFocus";
@@ -193,7 +194,7 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
           panel.dataset.workspaceSticky = String(insets.sticky);
           panel.style.setProperty("--crest-scroll-head", insets.top + "px");
           panel.style.setProperty("--crest-scroll-foot", insets.bottom + "px");
-          keepAstralWorkspaceFocus(panel);
+          if (!preserveAstralGalleryReading(panel)) keepAstralWorkspaceFocus(panel);
         }
       }
       if (guideHead && guideReader) {
@@ -229,7 +230,24 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
       if (workspaceHead) keepAstralWorkspaceFocus(panel);
       else if (surface === "links") revealShortcutFocus();
     };
+    const blurReading = (event:FocusEvent) => releaseAstralGalleryEdge(event.target);
+    const activeReading = () => panel.ownerDocument.activeElement;
+    const manualWheel = (event:WheelEvent) => {
+      if (!event.ctrlKey&&!event.metaKey) releaseAstralGalleryEdge(activeReading());
+    };
+    const manualTouch = (event:TouchEvent) => {
+      if (event.touches.length===1) releaseAstralGalleryEdge(activeReading());
+    };
+    const scrollbarPointer = (event:PointerEvent) => {
+      if (event.target===panel&&event.pointerType!=="touch") releaseAstralGalleryEdge(activeReading());
+    };
     panel.addEventListener("focusin",focus);
+    if (workspaceHead) {
+      panel.addEventListener("focusout",blurReading);
+      panel.addEventListener("wheel",manualWheel,{passive:true});
+      panel.addEventListener("touchmove",manualTouch,{passive:true});
+      panel.addEventListener("pointerdown",scrollbarPointer,{passive:true});
+    }
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     viewport?.addEventListener("scroll", schedule);
@@ -239,6 +257,10 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
       privacyObserver?.disconnect();
       metricsObserver?.disconnect();
       panel.removeEventListener("focusin",focus);
+      panel.removeEventListener("focusout",blurReading);
+      panel.removeEventListener("wheel",manualWheel);
+      panel.removeEventListener("touchmove",manualTouch);
+      panel.removeEventListener("pointerdown",scrollbarPointer);
       delete panel.dataset.crestDisclosureLane;
       delete panel.dataset.workspaceSticky;
       delete panel.dataset.guideSticky;
