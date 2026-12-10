@@ -19,12 +19,17 @@ MODEL = "karakter.glb"
 STUB = "project.godot"
 MOTOR_BYTES = 184_000_000
 MOTOR_NAME = re.compile(r"godot[0-9A-Za-z._-]{0,80}\Z", re.I)
-REVIEWER_SHA = "9abfae8b246866684e74733f8110330412ec7d2f58648de3417f82b28a03533e"
+REVIEWER_SHA = "aede3eb3c431e5165c74a8aad56c2e0e8c0e06e6bb2b86114adec97f5c0ae5aa"
 REVIEWER = Path(__file__).resolve().with_name("story_actor_review") / "review.gd"
 POSE_MODULE = REVIEWER.with_name("pose_memory.gd")
 POSE_SHA = "780b6539b69bd58f1636c17aa3281a20269693ab090b1cc0abd6e9d473668dca"
 CLOSEUP_MODULE = REVIEWER.with_name("closeup_views.gd")
 CLOSEUP_SHA = "9fe072d4fe65d0f62a4d3fd1f165189817407feed4f0bc90965591d2118b6a75"
+IRIS_MODULE = REVIEWER.with_name("iris_trial.gd")
+IRIS_SHA = "573405e012c58103f346b0e6b78efd37edd943ed9bbb5f4e0c2c71ca7f930521"
+IRIS_LEAF = "derin-goz-denemesi.glb"
+IRIS_BYTES = 31_377_704
+IRIS_MODEL_SHA = "1564fa0b8f28a6a31dbbbfc6a520f7331418ec5fa7424b1a343b62737fa268d9"
 PROJECT_ROOT = {OVERLAY_LEAF, MODEL, STUB}
 RUNTIME_PROJECT = b'config_version=5\n\n[application]\nconfig/name="AURA: Derin portre inceleme"\n\n[display]\nwindow/size/viewport_width=1100\nwindow/size/viewport_height=750\nwindow/stretch/mode="canvas_items"\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
 # Do not pass account tokens, developer tool settings, active project
@@ -95,15 +100,35 @@ def verify(package, approved):
     return Verified(root, raw, approved, glb)
 
 
-def stage(package, path):
+def read_trial(path, package):
+    if path is None:
+        return None
+    parent = directory(path.parent)
+    need(path.name == IRIS_LEAF and parent != package.root and package.root not in parent.parents,
+         "İris denemesi ayrık proje paketinin dışında sabit adlı GLB olmalı.")
+    box, raw = fixed_file(parent / IRIS_LEAF, IRIS_BYTES, IRIS_MODEL_SHA)
+    need(box["bayt"] == IRIS_BYTES, "Seçilen kesin iris denemesinin boyutu değişti.")
+    return raw
+
+
+def stage(package, path, iris_trial=None):
     # The approved directory is never a Godot project root here. Its inert
     # stub, glTF import settings, and files cannot point to a script.
     _, reviewer = fixed_file(REVIEWER, 60_000, REVIEWER_SHA)
     _, poses = fixed_file(POSE_MODULE, 24_000, POSE_SHA)
     _, closeup = fixed_file(CLOSEUP_MODULE, 32_000, CLOSEUP_SHA)
+    _, optics = fixed_file(IRIS_MODULE, 18_000, IRIS_SHA)
+    # Keep the optional asset outside the approved inert package. Only the
+    # already verified bytes are staged, never a path for Godot to resolve.
+    extra = ()
+    if iris_trial is not None:
+        need(type(iris_trial) is bytes and len(iris_trial) == IRIS_BYTES and
+             equal_hash(IRIS_MODEL_SHA, digest(iris_trial)),
+             "Yalnız doğrulanan iris denemesi motor alanına alınabilir.")
+        extra = ((IRIS_LEAF, iris_trial),)
     for key, raw in (
         (STUB, RUNTIME_PROJECT), (OVERLAY_LEAF, package.plan), (MODEL, package.glb), ("review.gd", reviewer), ("pose_memory.gd", poses),
-        ("closeup_views.gd", closeup),
+        ("closeup_views.gd", closeup), ("iris_trial.gd", optics), *extra,
     ):
         with (path / key).open("xb") as stream:
             stream.write(raw)
@@ -142,14 +167,15 @@ def temporary_parent(source):
     return directory(outside(default))
 
 
-def run(package, engine, engine_pin, proof=False):
+def run(package, engine, engine_pin, proof=False, iris_path=None):
     executable, fingerprint = checked_engine(engine, engine_pin)
+    iris_trial = read_trial(iris_path, package)
     parent = temporary_parent(package.root)
     with tempfile.TemporaryDirectory(prefix="aura-tek-derin-inceleme-", dir=parent) as work:
         root = Path(work)
         staged = root / "inceleme"
         staged.mkdir(mode=0o700)
-        stage(package, staged)
+        stage(package, staged, iris_trial)
         env = {key: os.environ[key] for key in DISPLAY_ENV if key in os.environ}
         for key in PROFILE_PATHS:
             own = root / key
@@ -159,6 +185,8 @@ def run(package, engine, engine_pin, proof=False):
         if proof:
             argv += ["--headless"]
         argv += ["--", package.plan_sha, "kanit" if proof else "incele"]
+        if iris_trial is not None:
+            argv += ["iris-denemesi"]
         need(identity(executable.lstat()) == fingerprint, "Sabit yerel motor çalıştırmadan önce değişti.")
         return subprocess.run(argv, stdin=subprocess.DEVNULL, env=env, timeout=100 if proof else None,
                               check=False).returncode
@@ -171,9 +199,10 @@ def main():
     parser.add_argument("--godot", required=True, type=Path, help="Açıkça seçilen kurulu Godot ikilisinin mutlak yolu.")
     parser.add_argument("--motor-onayi", required=True, help="Açıkça seçilen Godot ikilisinin SHA-256 izi.")
     parser.add_argument("--kanit", action="store_true", help="Yerel Godot denetiminde arayüz sinyallerini sınayıp çık.")
+    parser.add_argument("--optik-deneme", type=Path, help="İsteğe bağlı, ayrı ve kesin Derin iris denemesi. Özgün göz varsayılan kalır.")
     args = parser.parse_args()
     try:
-        result = run(verify(args.ayrik, args.onay), args.godot, args.motor_onayi, args.kanit)
+        result = run(verify(args.ayrik, args.onay), args.godot, args.motor_onayi, args.kanit, args.optik_deneme)
         if result:
             parser.exit(2, "Sabit yerel Godot incelemesi tamamlanmadı. Kaynak dosyalar değiştirilmedi.\n")
     except (OSError, ValueError, TypeError, KeyError, RecursionError, StoryExportError, subprocess.TimeoutExpired) as error:

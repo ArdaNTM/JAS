@@ -80,3 +80,18 @@ bir görsel, oyun sahnesi ya da model dosyası dışa aktarmaz.
 Başsız yerel denetim iki gerçek kamera izdüşümünü, bağlı ağız ve
 kirpik köşelerini ve düzenlenen ifadeye dönüşü ölçer; fiziksel ekranda
 görsel kalite onayı vermez.
+
+### İsteğe bağlı göz malzemesi karşılaştırması
+
+Ayrı hazırlanmış `derin-goz-denemesi.glb` dosyasını, mevcut açma komutuna
+`--optik-deneme AYRI_KLASOR/derin-goz-denemesi.glb` ekleyerek seçebilirsin.
+Bu dosyayı üç yapraklı ayrık inceleme paketine kopyalama. Tam SHA-256 izi
+ve boyutu doğrulanmayan dosya motor açılmadan reddedilir. Dosya belirtilmezse
+önceki inceleme aynen açılır ve göz menüsü görünmez.
+
+Dosyayı seçsen bile açılışta **Özgün göz** gösterilir. Ayrı kahverengi iris
+denemesini yalnız **Göz malzemesini karşılaştır** menüsünden seçebilirsin.
+Özgün modele geri dönmek aynı göz ağına döner; kamera konumu, ışık,
+açık mimikler, ikinci görünen açı, geri alma ve kayıt yuvaları değişmez.
+Kornea deneme sırasında pasiftir, özel bir gölgelendirici etkinleşmez.
+Bu adım model, AURA varsayılanı veya oyun dosyalarına yazmaz.

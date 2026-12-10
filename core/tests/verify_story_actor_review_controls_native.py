@@ -18,7 +18,7 @@ SCRIPT = CORE / "scripts" / "story_actor_review_launch.py"
 sys.path.insert(0, str(SCRIPT.parent))
 from story_actor_godot_preview import ASSETS, OVERLAY_LEAF, encode
 from story_actor_recipe_preflight import MORPHS
-from story_actor_review_launch import MODEL, PROJECT_ROOT, checked_engine, stage, verify
+from story_actor_review_launch import IRIS_LEAF, IRIS_MODEL_SHA, MODEL, PROJECT_ROOT, checked_engine, stage, verify
 
 MARK = "AURA_DERIN_GODOT_KONTROL "
 
@@ -137,6 +137,24 @@ def verify_cases(args):
     first = analyze(invoke(chosen, approved, "01-yerel-sinyaller"), approved)
     second = analyze(invoke(chosen, approved, "02-ayni-sinyaller"), approved)
     assert first == second, "two engine launches from the same three leaves must not persist a pose"
+    assert "optik_deneme" not in first, "original launch must not select or load an iris alternative"
+    optic_proof = None
+    if args.optik_deneme is not None:
+        optic = args.optik_deneme.absolute()
+        before_optic = (optic.stat().st_ino, optic.stat().st_mtime_ns, sha(optic))
+        assert before_optic[-1] == IRIS_MODEL_SHA
+        opt_cmd = [*base, "--ayrik", str(chosen), "--onay", approved, "--optik-deneme", str(optic)]
+        shown = analyze(call(opt_cmd, out, "04-ayni-poz-ayri-goz"), approved)
+        repeated = analyze(call(opt_cmd, out, "05-tekrar-ayni-poz-ayri-goz"), approved)
+        assert shown == repeated
+        optic_proof = shown.pop("optik_deneme")
+        assert shown == first, "loading a chosen inactive variant must not change the original control witness"
+        assert optic_proof == {"onceki_yuzey":1,"deneme_yuzeyi":2,"ilk_gorunum_ozgun":True,
+                              "geri_donus_ayni_ag":True,"ayni_iskelet":True,"ayni_iki_kamera":True,
+                              "ayni_mimik_ve_gecmis":True,"kornea_pasif":True,"glb_sha256":IRIS_MODEL_SHA,
+                              "gorsel_kabul":False}
+        assert (optic.stat().st_ino, optic.stat().st_mtime_ns, sha(optic)) == before_optic
+
     assert inventory(chosen) == initial
 
     # The fixture directory is separate and disposable. The approved inputs
@@ -241,6 +259,51 @@ def verify_cases(args):
             assert not list(broken.iterdir())
         finally:
             launch_scope.CLOSEUP_MODULE=legitimate_closeup
+        inspected_iris = launch_scope.IRIS_MODULE
+        changed_iris = sandbox / "degistirilen-iris.gd"
+        changed_iris.write_bytes(inspected_iris.read_bytes() + bytes([10]))
+        try:
+            launch_scope.IRIS_MODULE = changed_iris
+            try:
+                stage(verify(chosen, approved), broken)
+            except ValueError as exc:
+                assert "kesin yerel dosya izi" in str(exc)
+            else:
+                raise AssertionError("değiştirilmiş ilk taraf iris modülü başlayamaz")
+            assert not list(broken.iterdir())
+        finally:
+            launch_scope.IRIS_MODULE = inspected_iris
+        if args.optik_deneme is not None:
+            picked = sandbox / "optics"
+            picked.mkdir()
+            illicit = picked / IRIS_LEAF
+            illicit.symlink_to(args.optik_deneme.absolute())
+            commands = [*base,"--ayrik",str(chosen),"--onay",approved,"--optik-deneme",str(illicit)]
+            call(commands, out, "ret-optik-baglanti", expect=1, message="normal")
+            illicit.unlink()
+            shutil.copyfile(args.optik_deneme, illicit)
+            with illicit.open("r+b") as candidate:
+                candidate.seek(-100, os.SEEK_END)
+                current = candidate.read(1)
+                candidate.seek(-100, os.SEEK_END)
+                candidate.write(bytes([current[0] ^ 1]))
+            call(commands, out, "ret-optik-degisen-kimlik", expect=1, message="kesin yerel dosya izi")
+            shortcut = sandbox / MODEL
+            shorthand = [*base,"--ayrik",str(chosen),"--onay",approved,"--optik-deneme",str(shortcut)]
+            call(shorthand, out, "ret-optik-farkli-ad", expect=1, message="sabit adlı")
+            optical_stage = sandbox / "dogrulanmis-optik"
+            optical_stage.mkdir()
+            verified_trial = launch_scope.read_trial(args.optik_deneme.absolute(), verify(chosen, approved))
+            stage(verify(chosen, approved), optical_stage, verified_trial)
+            assert sha(optical_stage / IRIS_LEAF) == IRIS_MODEL_SHA
+            shutil.copyfile(illicit, optical_stage / IRIS_LEAF)
+            fixed_optical = [str(engine), "--headless", "--audio-driver", "Dummy",
+                 "--path",str(optical_stage), "--script","res://review.gd","--",approved,"kanit","iris-denemesi"]
+            guard = sandbox / "motor-verisi"
+            guard.mkdir()
+            env = {**os.environ,"XDG_DATA_HOME":str(guard),"XDG_CACHE_HOME":str(guard),
+                   "XDG_CONFIG_HOME":str(guard),"HOME":str(guard),"APPDATA":str(guard),"LOCALAPPDATA":str(guard)}
+            call(fixed_optical, out, "motor-ret-degisen-optik", expect=2, message="Derin iris denemesi", env=env)
         # The standalone history validator uses the same pinned runtime
         # module, with a separate approved local test entry and no I/O.
         memory_root = sandbox / "poz-denetimi"
@@ -263,12 +326,15 @@ def verify_cases(args):
         shutil.copyfile(chosen / MODEL, path)
         (broken / OVERLAY_LEAF).write_bytes(original+b"\n")
         call(fixed, out, "motor-ret-degisen-plan", expect=2, message="Kesin Derin paketi")
-        assert set(p.name for p in broken.iterdir())==PROJECT_ROOT|{"review.gd","pose_memory.gd","closeup_views.gd"}
+        assert set(p.name for p in broken.iterdir())==PROJECT_ROOT|{"review.gd","pose_memory.gd","closeup_views.gd","iris_trial.gd"}
 
     assert inventory(chosen) == initial
     directory_after = chosen.stat()
     assert (directory_before.st_ino,directory_before.st_mtime_ns)==(directory_after.st_ino,directory_after.st_mtime_ns)
     out.joinpath("godot-mimik-kontrolu.json").write_bytes(encode(first))
+    if optic_proof is not None:
+        out.joinpath("godot-iris-gecisi.json").write_bytes(encode(optic_proof))
+        print("AURA_DERIN_IRIS_SWITCH_OK:", IRIS_MODEL_SHA, "aynı rig, iki açı, mimik ve geçmiş; kornea pasif")
     print("AURA_ONE_REVIEW_CONTROLS_NATIVE_OK:", approved, first["glb_sha256"], "7 mimik, A/B geçmişi, 3 eşlenmiş çift kadraj, 3 bağlı ağız/göz yüzeyi, kaynak değişmedi")
 
 
@@ -278,4 +344,5 @@ if __name__ == "__main__":
     cli.add_argument("--godot", required=True, type=Path)
     cli.add_argument("--motor-onayi", required=True)
     cli.add_argument("--cikti", required=True, type=Path)
+    cli.add_argument("--optik-deneme", type=Path)
     verify_cases(cli.parse_args())
