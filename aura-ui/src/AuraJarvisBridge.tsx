@@ -132,6 +132,7 @@ export default function AuraJarvisBridge({
     let invalidatedSpeech = false;
     let modelStreamOpen = false;
     let confirmedFirstClipFailure = false;
+    let continuationDispatched = false;
     const speechEnabled = () => enableSpeech && !cancelled && !muted && !invalidatedSpeech && latest.current.enableSpeech;
     async function speakSegment(segment: string): Promise<void> {
       if (!speechEnabled()) return;
@@ -144,6 +145,7 @@ export default function AuraJarvisBridge({
           contextOutcome(outcome);
         } : contextOutcome;
       if (sessionActive && speakThroughSession) {
+        if (!firstSegment) continuationDispatched = true;
         const mark = delivery.reserve();
         try {
           const accepted = await speakThroughSession(segment, () => {
@@ -154,9 +156,10 @@ export default function AuraJarvisBridge({
           replyProbe?.acousticCapture ? replyProbe.replyId : undefined,
           firstSegment && replyProbe?.acousticCapture ? outcome => {
             if (!modelStreamOpen || !speechEnabled()) return;
-            // Output authority proved this exact first clip cannot start.
-            // Retire only this reply's still-open inference; no other clip
-            // could have been dispatched while this first one was pending.
+            // Retire only the still-open reply whose exact first clip
+            // failed before scheduling. A valid ACK can release the next
+            // clip before the first event arrives; don't cut that output.
+            if (outcome === "unavailable" && continuationDispatched) return;
             if (outcome === "interrupted") {
               voiceContext?.abandon("cut");
               cancelTurn();
