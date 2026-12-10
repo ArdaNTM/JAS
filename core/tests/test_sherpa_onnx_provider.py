@@ -817,3 +817,90 @@ def test_empty_final_refresh_never_reuses_a_finalized_turkish_stream_after_failu
             assert [block[0] for block in fresh.samples] == [.625]
 
     asyncio.run(verify())
+
+
+@pytest.mark.parametrize("transport", ["pcm", "pcm-batch"])
+@pytest.mark.parametrize("stage", ["accept", "finalize", "decode", "extract"])
+def test_failed_native_turn_cannot_process_another_packet_without_a_fresh_wake(tmp_path, monkeypatch, stage, transport):
+    import asyncio
+    import httpx
+    from aura_core.application.full_duplex_session import FullDuplexSessionManager
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+    from test_acoustic_pcm_batch import HEADERS, URL, frame, make_app, open_session, packet
+    from test_live_voice_warmup import _serve
+
+    config, binding, _ = _configured_turkish(tmp_path, monkeypatch)
+    recognizer = SherpaOnnxRecognizer(config)
+    marker = .625
+
+    async def verify():
+        app = make_app(monkeypatch, recognizer)
+        manager: FullDuplexSessionManager = app.state.speech_session_manager
+        async with _serve(app) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=4,
+        ) as client:
+            async def pcm(value, end=False):
+                return await client.post(URL + "/pcm", headers=HEADERS, json={
+                    "session_id": "test", "confirmed": True, **frame(value, end=end),
+                })
+
+            opened = await open_session(client)
+            assert opened.status_code == 200 and opened.json()["acoustic_turn_reset"] == 1
+            binding.KeywordSpotter.result = "HEY_AURA"
+            assert (await pcm(.25)).json()["wake_detected"] is True
+            broken, = binding.OnlineRecognizer.streams
+            assert broken.locale == "tr-TR" and broken.samples == []
+            assert (await pcm(.375)).json()["transcript"] == ""
+
+            def fail_after(call, when=lambda *_: True):
+                def faulty(*args):
+                    call(*args)
+                    if when(*args):
+                        raise RuntimeError("controlled native recognition failure")
+                return faulty
+
+            # Native capture may partially mutate internal PCM/decoder state
+            # before failing. Use the actual Core route and exact stream here.
+            with monkeypatch.context() as patch:
+                if stage == "accept":
+                    patch.setattr(broken, "accept_waveform", fail_after(broken.accept_waveform,
+                                                                        lambda _rate, pcm: pcm[0] == .5))
+                if stage == "finalize":
+                    patch.setattr(broken, "input_finished", fail_after(broken.input_finished))
+                if stage == "decode":
+                    patch.setattr(recognizer._asr, "decode_stream", fail_after(recognizer._asr.decode_stream,
+                                                                                 lambda stream: stream.finished))
+                if stage == "extract":
+                    patch.setattr(recognizer._asr, "get_result", fail_after(recognizer._asr.get_result))
+                error = await pcm(.5, end=True) if transport == "pcm" else await client.post(
+                    URL + "/pcm-batch", headers=HEADERS, json=packet(frame(.4375), frame(.5, end=True)),
+                )
+                assert error.status_code == 409
+                assert error.json()["detail"] == {"code": "local_acoustic_turn_lost", "session_id": "test"}
+                assert "Mavi bir ev" not in error.text and "controlled native" not in error.text
+                assert manager.snapshot().last_transcript == ""
+
+            snapshot = [block[0] for block in broken.samples]
+            assert snapshot == ([.375, .5] if transport == "pcm" else [.375, .4375, .5])
+            binding.KeywordSpotter.result = "AURA"
+            not_addressed = await pcm(marker, end=True)
+            assert not_addressed.status_code == 200
+            assert not_addressed.json() == {
+                "session_id": "test", "wake_detected": False, "listening": False,
+                "transcript": "", "complete": True,
+            }, "a native failure must invalidate the old wake before another unaddressed packet"
+            assert [block[0] for block in broken.samples] == snapshot
+            assert not recognizer.acoustic_batch_ready("test")
+            assert manager.snapshot().session_id == "test"
+
+            binding.KeywordSpotter.result = "HEY_AURA"
+            assert (await pcm(.25, end=True)).json()["wake_detected"] is True
+            _, fresh = binding.OnlineRecognizer.streams
+            assert fresh is not broken and fresh.locale == "tr-TR" and fresh.samples == []
+            accepted = await pcm(.875, end=True)
+            assert accepted.status_code == 200 and accepted.json()["transcript"] == "Mavi bir ev göster."
+            assert [block[0] for block in fresh.samples] == [.875]
+            assert [block[0] for block in broken.samples] == snapshot
+            assert (await client.delete(URL + "/test", headers=HEADERS)).status_code == 200
+
+    asyncio.run(verify())

@@ -13,6 +13,20 @@ class AuraPCMProcessor extends AudioWorkletProcessor {
     this.lastFrame = null;
     this.speechBlocks = 0;
     this.quietBlocks = 0;
+    this.lastRetiredTurn = 0;
+    this.port.onmessage = ({ data }) => {
+      const turn = data?.discardAfterNativeTurn;
+      if (!Number.isSafeInteger(turn) || turn !== this.lastRetiredTurn + 1) return;
+      this.lastRetiredTurn = turn;
+      // Drop samples and the end detector state from the failed turn,
+      // without changing the continuous input clock/device connection.
+      this.samples.fill(0);
+      this.position = 0;
+      this.sumSquares = 0;
+      this.speechBlocks = 0;
+      this.quietBlocks = 0;
+      this.port.postMessage({ nativeTurnDiscarded: turn });
+    };
   }
   process(inputs, outputs) {
     for (const output of outputs[0] ?? []) output.fill(0);

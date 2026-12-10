@@ -9,7 +9,7 @@ import struct
 import os
 import time
 from collections.abc import Coroutine
-from typing import Any
+from typing import Any, NoReturn
 
 from anyio import move_on_after
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -26,6 +26,7 @@ from aura_core.application.installed_voice_model import InstalledVoiceModel
 from aura_core.application.live_voice_warmup import LiveVoiceWarmup
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
+from aura_core.voice import AcousticTurnLost
 from aura_core.tts.provider_bootstrap import BundledAntaliaProvider
 
 
@@ -233,6 +234,7 @@ def _publish_start(
                                        on_first_confirmed_packet=prepare_exact_resources,
                                        on_retirement=retire_exact_maintenance)
     supports_cut = getattr(manager, "supports_scoped_cut", None)
+    supports_turn_reset = getattr(manager, "supports_acoustic_turn_reset", None)
     # This version acknowledges the checked Turkish startup gates above:
     # configured local speech, fresh reviewed model when configured, and the
     # actual decoder prepared by this exact session. It carries no model or
@@ -240,6 +242,8 @@ def _publish_start(
     return {"session_id": snapshot.session_id, "state": snapshot.state,
             **({"acoustic_chat": True} if acoustic else {}),
             **({"acoustic_start_ready": 1, "pcm_batch_max": 3} if acoustic_ready else {}),
+            **({"acoustic_turn_reset": 1} if acoustic_ready and callable(supports_turn_reset)
+               and supports_turn_reset(snapshot.session_id) else {}),
             **({"targeted_interrupt": True} if acoustic and callable(supports_cut)
                and supports_cut(snapshot.session_id) else {})}
 
@@ -295,6 +299,8 @@ async def ingest_pcm_chunk(
         if callable(permits_acoustic) and permits_acoustic(body.session_id):
             _validate_acoustic_frame(payload)
         result = await manager.ingest_pcm(payload, end=body.end)
+    except AcousticTurnLost as exc:
+        _acoustic_turn_lost(manager, body.session_id, confirmed=body.confirmed, cause=exc)
     except (ValueError, binascii.Error) as exc:
         raise HTTPException(status_code=422, detail="Invalid PCM payload") from exc
     except RuntimeError as exc:
@@ -303,6 +309,16 @@ async def ingest_pcm_chunk(
         _renew_acoustic_slot(request, manager, body.session_id,
                              standby=_acoustic_standby(result, end=body.end))
     return {"session_id": body.session_id, **result}
+
+
+def _acoustic_turn_lost(manager, session_id: str, *, confirmed: bool, cause: Exception) -> NoReturn:
+    if confirmed and manager.supports_acoustic_turn_reset(session_id):
+        # A local, still-current capture may recover only after discarding its
+        # own pending frames. This does not acknowledge speech or a new turn.
+        raise HTTPException(status_code=409, detail={
+            "code": "local_acoustic_turn_lost", "session_id": session_id,
+        }) from cause
+    raise HTTPException(status_code=409, detail="Yerel sesli istek tamamlanamadı.") from cause
 
 
 def _acoustic_standby(result: dict[str, object], *, end: bool) -> bool:
@@ -358,6 +374,8 @@ async def ingest_pcm_batch(
         for payload, _ in frames:
             _validate_acoustic_frame(payload)
         results = await manager.ingest_pcm_batch(body.session_id, frames)
+    except AcousticTurnLost as exc:
+        _acoustic_turn_lost(manager, body.session_id, confirmed=body.confirmed, cause=exc)
     except (ValueError, binascii.Error) as exc:
         raise HTTPException(status_code=422, detail="Akustik ses paketi geçersiz.") from exc
     except PermissionError as exc:
