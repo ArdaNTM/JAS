@@ -89,6 +89,11 @@ yeni onay istemez. Makbuz hazır değilse aynı doğrulamayı daha sonra
 tekrarlayabilirsin. Ekranı daha önce kapattıysan aynı inceleme kimliğini
 elle bağla ve mevcut makbuzu doğrula.
 
+Doğrulanan pakette **Bu makbuzu daha sonra yeniden aç** bölümünde kesin
+inceleme kimliği ve çıktı adı görünür. Aynı öyküyü, portre taslağını ve
+üretim ayrıntılarını kullanarak bu kimliği açıkça bağlayabilirsin.
+Bölümü açmak yeni istek göndermez, onay vermez veya üretim başlatmaz.
+
 Üretim ya da makbuz doğrulaması sürerken başka bir düğmeye geçebilirsin.
 Sonuç hazır olunca seçtiğin odak yerinde kalır; tetikleyici üzerinde kalırsan
 odak yeni makbuza taşınır. Bu davranış üretim isteğini veya paketi değiştirmez.

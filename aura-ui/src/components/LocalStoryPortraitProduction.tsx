@@ -279,6 +279,17 @@ function ProductionEditor(props:Props|FixedProps){
         <dt>Makbuzdaki üretim ayrıntıları</dt><dd><ChoiceSummary options={proof.options}/></dd>
       </dl>
       <ul>{[...proof.files.keys()].map(name=><li key={name}><code>{name}</code></li>)}</ul>
+      {review&&<details>
+        <summary>Bu makbuzu daha sonra yeniden aç</summary>
+        <p>Aynı öyküyü ve portre taslağını aç. Aşağıdaki karakter, çıktı adı ve makbuzdaki üretim ayrıntılarıyla seçimi hazırla.
+          Bu kimliği Önceki yerel inceleme kimliği alanına gir. İncelemeyi bağladıktan sonra var olan yerel makbuzu doğrula.</p>
+        <dl className="aura-stage-receipt">
+          <dt>İncelemeye bağlı karakter ve mekân</dt><dd>{review.selection.actor} · {review.selection.room}</dd>
+          <dt>Aynı yerel çıktı adı</dt><dd><code>{review.selection.job}</code></dd>
+          <dt>Yerel inceleme kimliği</dt><dd><code>{review.approval}</code></dd>
+        </dl>
+        <p>Bu bilgiler yalnız bu makbuzu tanımlar; yeni onay vermez veya üretim başlatmaz.</p>
+      </details>}
       <LocalPortraitCopyCheck key={proof.manifest} proof={proof}/>
     </section>}
     {busy&&<p role="status">{busy}</p>}

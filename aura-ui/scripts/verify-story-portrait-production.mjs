@@ -60,6 +60,7 @@ try {
     let acknowledgedProduction=null,browserReceipt=null,echoedSelection=null;
     const stockProbe=process.argv.includes("--stock-focus-probe");
     const stockReceiptFocus=process.argv.includes("--stock-receipt-focus");
+    const stockMissingReopen=process.argv.includes("--stock-missing-reopen");
     const deliveredProduction=Promise.withResolvers(), resumeProduction=Promise.withResolvers();
     const deliveredReadback=Promise.withResolvers(), resumeReadback=Promise.withResolvers();
     let holdVerifiedReadback=false;
@@ -368,13 +369,33 @@ try {
     assert.equal(assets.status(),404);
 
     const sentAtReload=writes.length;
+    const reopen=result.locator("details").filter({hasText:"Bu makbuzu daha sonra yeniden aç"});
+    if(stockMissingReopen){
+      assert.equal(await reopen.count(),0);
+      assert.equal(await result.getByText(token,{exact:true}).count(),0,"stock receipt removes the only disclosed ID needed after reload");
+      assert.deepEqual((await observe()).packages,produced.packages);
+      console.log(`STOCK ${width}: completed exact local package hid its review identifier; the user cannot read it to reopen after reload.`);
+      await context.close();
+      continue;
+    }
+    await reopen.locator("summary").press("Enter");
+    await reopen.getByText("Yerel inceleme kimliği",{exact:true}).waitFor();
+    assert.equal(await showDetails(reopen,"İncelemeye bağlı karakter ve mekân").textContent(),
+      `jale · ${JSON.parse(story).characters.find(row=>row.id==="jale").location}`);
+    const reopenJob=await showDetails(reopen,"Aynı yerel çıktı adı").textContent();
+    assert.equal(reopenJob,job);
+    const reopenId=await showDetails(reopen,"Yerel inceleme kimliği").textContent();
+    assert.equal(reopenId,token,"success exposes its own exact earlier review and no replacement ID");
+    assert.equal(writes.length,sentAtReload,"disclosing local reopen instructions must not request or persist anything");
     await page.reload({waitUntil:"domcontentloaded"});
     await openStudio();
     await local.getByRole("button",{name:"İzinli üretim seçimini aç",exact:true}).click();
     await selectOptions(options);
-    await short.fill(job);
+    await short.fill(reopenJob);
     await prepare.click();
-    await previousKey.fill(token);
+    assert.equal(await previousKey.inputValue(),"","the browser does not automatically recall the ID");
+    assert.equal(await local.getByText(reopenId,{exact:true}).count(),0);
+    await previousKey.fill(reopenId);
     await reattach.click();
     await awaiting.getByRole("status").getByText("Bu tek kullanımlık onay tüketildi.",{exact:true}).waitFor();
     assert.equal(await execute.isDisabled(),true);
@@ -407,6 +428,10 @@ try {
     const recoveredBody=browserReceipt;
     assert.ok(recoveredBody?.makbuz);
     assert.deepEqual(recoveredBody.makbuz,acknowledgedProduction.makbuz);
+    await reopen.locator("summary").press("Enter");
+    assert.equal(await showDetails(reopen,"Yerel inceleme kimliği").textContent(),reopenId,
+      "the readback retains the original reviewed ID, not a second local approval");
+
     exactOptions(recoveredBody.makbuz,"options",options);
     const receiptSummary=showDetails(result,"Makbuzdaki üretim ayrıntıları");
     if(options===undefined)assert.match(await receiptSummary.innerText(),/Önceki sabit üretim tarifi/u);
@@ -566,7 +591,7 @@ try {
     assert.deepEqual(final.outputs,produced.outputs);
     assert.deepEqual([errors,outside],[[],[]]);
     await context.close();
-    console.log(`${stockReceiptFocus?"STOCK focus theft":"PASS"} ${width}: ${width===1280?"33 cast / 9 rooms → 1 actor + 1 room, ":""}${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt, late focus control, successive copy checks and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
+    console.log(`${stockReceiptFocus?"STOCK focus theft":"PASS"} ${width}: ${width===1280?"33 cast / 9 rooms → 1 actor + 1 room, ":""}${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt reopened from the actual result ID, late focus control, successive copy checks and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
   }
 } finally { await browser.close(); }
 
