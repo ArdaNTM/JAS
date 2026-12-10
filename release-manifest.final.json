@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T00:52:31.425503+00:00",
-  "git_commit": "cdedd58e327de0b2a9287852bc4f2d06b9a1f735",
+  "generated_at": "2026-12-10T01:08:09.755791+00:00",
+  "git_commit": "c1db286408c0f17cf872e1947e45e468247cc0db",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:446cfc65146a5d38adce826b861e491eb38caa102901267e4c8dd84939116dce",
-  "file_count": 1274,
+  "release_digest": "sha256:79dd7c1387582cb589f533e8c5caa5a8b346302531250e6d69a431cb2701bcc2",
+  "file_count": 1278,
   "files": [
     {
       "path": ".gitattributes",
@@ -110,7 +110,7 @@
     },
     {
       "path": "aura-ui/scripts/lib/verify-inspected-derin-preview.mjs",
-      "sha256": "b21b825c932cca17d7f1ec3b28ec09285ed1350d77b9a56a73f073d11697d84b"
+      "sha256": "e7c0cddf3528cf44808a07ef04950b3d52b8315911180dc7342e8fc6d56bd460"
     },
     {
       "path": "aura-ui/scripts/local-acoustic-endpoint-evidence.mjs",
@@ -130,7 +130,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-single-character-local-artifact.mjs",
-      "sha256": "b8937d8242a79a09415ca9e83046319141b3f568d40af5f722dfa80e7ab58be9"
+      "sha256": "ee85f8eca368aa4632d6c7e89157dca4bae3171f234f9259efe1754489aa8f80"
     },
     {
       "path": "aura-ui/scripts/verify-story-diamond-correction.mjs",
@@ -802,7 +802,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalInspectedDerinPreview.tsx",
-      "sha256": "e2cfd41c1d28dbd0f6adaedcf6ae7b8330edf780c83e9e6a1d97dac4922f7286"
+      "sha256": "3465a2baa9ee89719bc9be199a349545d878e2571bd9328706ba93f5f3013fe5"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -1646,7 +1646,7 @@
     },
     {
       "path": "aura-ui/src/spatial/inspectedDerinPreview.ts",
-      "sha256": "92d9c619eaa6758bbdfbc3cbc4c301bbc73ec1d076200dcb7fac22e9d8c51be2"
+      "sha256": "4445224bbfa8968053e158e438422692cf963ce86434e6f9b854750ee933e8b5"
     },
     {
       "path": "aura-ui/src/spatial/liveSceneHand.ts",
@@ -2310,7 +2310,7 @@
     },
     {
       "path": "aura-ui/tests/inspected-derin-preview.test.mjs",
-      "sha256": "2a0dd004715bed065d3d48ae05f1bf93e96a81675f2e021fc8d62cf0ca0d9323"
+      "sha256": "4557ede93d23ed99c0047fbbfe6a9077ab47f4c5d2ae46526975327bc1fc32b5"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",
@@ -2505,8 +2505,12 @@
       "sha256": "9b8aaf764647711d581364db72127cef7bfc27132f99f5bfc36fd376786df757"
     },
     {
+      "path": "core/scripts/derive_derin_opaque_clothing.py",
+      "sha256": "2faf7f4894bbcf2ae840d0378cc21c382c57c93db9ceb31b510772cc4ee96758"
+    },
+    {
       "path": "core/scripts/derive_story_actor_opaque_skin.py",
-      "sha256": "ec92b6f2b858a50983026c5534539e34917862d908e7bac9b8171a9361792796"
+      "sha256": "94523bfa753affb0889279232053b125b054d7a766db584d03f3ea9e65325616"
     },
     {
       "path": "core/scripts/derive_story_actor_oral_glb.py",
@@ -2526,7 +2530,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "137f2b74834437d34ff11f55ba442690f67d663f61534d7f341b8c75d7c75a7e"
+      "sha256": "ed7ac4ef7c9da8923500287ae6105849d1fa279e31c79ded0e56ea56b7d2c648"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2599,6 +2603,14 @@
     {
       "path": "core/scripts/start_pinned_egress_proxy.py",
       "sha256": "833c303dc5a037c3058ea3873a3016d048583c34ad702627b5b66a7fefb2e13b"
+    },
+    {
+      "path": "core/scripts/story_actor_clothing/project.godot",
+      "sha256": "550383a23c984a72ba16c603826e94456c9747e9d851ed2744e2f54c24c11f8c"
+    },
+    {
+      "path": "core/scripts/story_actor_clothing/verify_import.gd",
+      "sha256": "3a4101c4e3c19d60fdd764f772357989e6841ddd650b367d6e8e25b4d9c095c8"
     },
     {
       "path": "core/scripts/story_actor_expression_pair_receipt.py",
@@ -4743,6 +4755,10 @@
     {
       "path": "core/tests/test_character_pupil_craft.py",
       "sha256": "44d3862ca885670a3704ca128b71fd8ea81214194a2d42ba4d5469fdbfb63ab2"
+    },
+    {
+      "path": "core/tests/test_derive_derin_opaque_clothing.py",
+      "sha256": "b81a42a67ad49449ed8e50a66a8d19a3c6c411fa2140041f3d084683f4cf67db"
     },
     {
       "path": "core/tests/test_evolution_multi_provider_stability.py",

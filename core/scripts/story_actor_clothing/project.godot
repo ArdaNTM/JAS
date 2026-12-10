@@ -1,0 +1,6 @@
+; Offline file comparison only. No application services.
+config_version=5
+[application]
+config/name="Derin Yerel Giysi Doğrulaması"
+[rendering]
+renderer/rendering_method="gl_compatibility"

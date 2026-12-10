@@ -6,7 +6,7 @@ import {join,resolve} from "node:path";
 import {tmpdir} from "node:os";
 import {pathToFileURL} from "node:url";
 import {verifyDerinExpressionPair} from "./lib/verify-derin-expression-pair.mjs";
-import {verifyDerinPreview} from "./lib/verify-inspected-derin-preview.mjs";
+import {verifyDerinPreview,collectClothingCheckpoint,compareClothingPaint,isCorrectedClothingGlb} from "./lib/verify-inspected-derin-preview.mjs";
 import {pngChunk} from "../tests/fixtures/portrait-docket-png.mjs";
 const origin=new URL(process.env.AURA_PREVIEW_URL);
 assert.equal(origin.protocol,"http:");assert.equal(origin.hostname,"127.0.0.1");
@@ -15,6 +15,14 @@ const read=name=>readFile(join(dir,name));
 const manifestName="aura-karakter-yerel-inceleme.json";
 const [manifest,story,png,glb]=await Promise.all([manifestName,"oyku.json","karakter.png","karakter.glb"].map(read));
 const doc=JSON.parse(manifest),pin=bytes=>createHash("sha256").update(bytes).digest("hex");
+const priorClothingDirectory=process.env.AURA_DERIN_CLOTHING_REFERENCE_DIR;
+const stockClothing=priorClothingDirectory&&isCorrectedClothingGlb(glb) ? await (async()=>{
+  const report=await readFile(join(priorClothingDirectory,manifestName));
+  const stockNames=["karakter.blend","karakter.glb","karakter.png"].map(leaf=>resolve(priorClothingDirectory,leaf));
+  assert.equal(pin(report),"b56ab1adc9b852192cdae232d8a127d21c604b3850594c19a8001791ce754d69");
+  assert.equal(pin(await readFile(stockNames[1])),"e9caf34b7294d3da7a7be23a7d1a83a82f3d9d818496c2b7670d087f526a664d");
+  return {report,stockNames};
+})():null;
 const angleName="aura-karakter-aci-inceleme.json", secondName="uc-ceyrek.png";
 const angleSource=process.env.AURA_NATIVE_CHARACTER_ANGLE_RECEIPT;
 const angle=angleSource?await readFile(angleSource):null;
@@ -154,6 +162,18 @@ try {
       await verifyDerinPreview(page,panel,output,glb,width===1280,
         async()=>{await assets.setInputFiles([delivery[0],altered,delivery[2]]);},
         async()=>{await assets.setInputFiles(delivery);await verify.press("Enter");});
+      if (stockClothing) {
+        const verified=output.getByRole("status").getByText(/Üç yerel dosyanın izleri eşleşti/u);
+        await panel.getByText(/ayakkabı ve giysinin çizimi düzeltildi/u).waitFor();
+        const corrected=await collectClothingCheckpoint(panel);
+        await submit(stockClothing.report);
+        await assets.setInputFiles(stockClothing.stockNames);await verify.press("Enter");await verified.waitFor();
+        assert.equal(await panel.getByText(/ayakkabı ve giysinin çizimi düzeltildi/u).count(),0);
+        const original=await collectClothingCheckpoint(panel);
+        await compareClothingPaint(page,original,corrected,width);
+        await submit(manifest);
+        await assets.setInputFiles(delivery);await verify.press("Enter");await verified.waitFor();
+      }
       await verifyDerinExpressionPair(page,panel,width===1280,dir,identicalPixelsDifferentPng);
       const displayed=await output.getByRole("img").evaluate(async item=>{
         await item.decode();return [item.src,item.naturalWidth,item.naturalHeight,item.width,item.height];

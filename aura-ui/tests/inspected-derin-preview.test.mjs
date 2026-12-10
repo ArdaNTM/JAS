@@ -16,7 +16,7 @@ const signal=()=>new AbortController().signal;
 const file=(f)=>({name:"karakter.glb",size:asset.size,arrayBuffer:f});
 
 test("only the exact approved story, actor, receipt and opaque export enter interactive review",()=>{
-  assert.equal(api.eligibleDerinPreview(receipt(),proof()),true);
+  assert.equal(api.eligibleDerinPreview(receipt(),proof()),"cilt");
   for(const [target,key,value] of [
     ["r","actor","baska"],["r","storySha","1".repeat(64)],["r","sha","1".repeat(64)],
     ["p","manifest","1".repeat(64)],["g","hash","1".repeat(64)],
@@ -24,9 +24,9 @@ test("only the exact approved story, actor, receipt and opaque export enter inte
   ]){
     const r=receipt(),p=proof();
     (target==="r"?r:target==="p"?p:r.glb)[key]=value;
-    assert.equal(api.eligibleDerinPreview(r,p),false,target+":"+key);
+    assert.equal(api.eligibleDerinPreview(r,p),null,target+":"+key);
   }
-  assert.equal(api.eligibleDerinPreview({...receipt(),sha:asset.receipt.toUpperCase()},proof()),false);
+  assert.equal(api.eligibleDerinPreview({...receipt(),sha:asset.receipt.toUpperCase()},proof()),null);
 });
 
 test("an independently resealed older transparent export remains static-only",async()=>{
@@ -120,4 +120,21 @@ test("full camera fits all rotated bounding corners at both narrow and wide aspe
   }
   assert.ok(api.derinFullFrameDistance(points,.39)>api.derinFullFrameDistance(points,1.58));
   assert.throws(()=>api.derinFullFrameDistance([[NaN,0,0]],1),/kadrajı ölçülemedi/);
+});
+
+test("clothing correction requires its separate intact tuple and retained actor scope",async()=>{
+  const fixed=api.DERIN_CLOTHING_PREVIEW_ASSET;
+  const r={...receipt(),sha:fixed.receipt,glb:{name:"karakter.glb",size:fixed.size,hash:fixed.glb}};
+  const p={manifest:fixed.receipt};
+  assert.equal(api.eligibleDerinPreview(r,p),"giysi");
+  assert.equal(api.eligibleDerinPreview({...r,glb:receipt().glb},p),null);
+  assert.equal(api.eligibleDerinPreview({...r,sha:asset.receipt},proof()),null);
+  assert.equal(api.eligibleDerinPreview({...r,storySha:"6".repeat(64)},p),null);
+  let reads=0;
+  await assert.rejects(api.readDerinPreview({...file(async()=>{reads++;return new ArrayBuffer(1);}),size:asset.size},
+    r,p,signal()),/doğrulanmış tek Derin/u);
+  assert.equal(reads,0);
+  await assert.rejects(api.readDerinPreview({...file(async()=>{reads++;return new ArrayBuffer(fixed.size);}),size:fixed.size},
+    r,p,signal()),/doğrulanmış tek Derin/u);
+  assert.equal(reads,1);
 });
