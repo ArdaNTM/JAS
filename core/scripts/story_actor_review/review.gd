@@ -21,6 +21,7 @@ const CloseupModel=preload("res://closeup_views.gd")
 const IrisTrial=preload("res://iris_trial.gd")
 const MouthTrial=preload("res://mouth_trial.gd")
 const HairTrial=preload("res://hair_trial.gd")
+const BrowTrial=preload("res://brow_trial.gd")
 const CLOSEUPS:Array[String]=["yuz","goz","agiz"]
 const CLOSEUP_LABELS:Array[String]=["Yüz","Gözler","Ağız"]
 const WORKING:=0
@@ -80,6 +81,9 @@ var mouth_note:Label
 var hair:=HairTrial.new()
 var hair_menu:OptionButton
 var hair_note:Label
+var brow:=BrowTrial.new()
+var brow_menu:OptionButton
+var brow_note:Label
 
 func _initialize() -> void:
     call_deferred("_start")
@@ -213,7 +217,7 @@ func face_region()->AABB:
 
 func _start()->void:
     var args:=OS.get_cmdline_user_args()
-    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2] not in ["iris-denemesi","dudak-denemesi","merkez-dudak-denemesi","sac-denemesi"]):
+    if args.size() not in [2,3] or args[0].length()!=64 or not ["incele","kanit"].has(args[1]) or (args.size()==3 and args[2] not in ["iris-denemesi","dudak-denemesi","merkez-dudak-denemesi","sac-denemesi","kas-denemesi"]):
         fail("Yerel plan onayı ve inceleme kipi gerekli.")
         return
     var figure:=read_model(args[0])
@@ -243,6 +247,12 @@ func _start()->void:
         if atlas.is_empty() or not hair.prepare(figure,atlas):
             figure.free()
             fail("Açıkça seçilen sabit Derin saç çizgisi denemesi doğrulanamadı.")
+            return
+    if args.size()==3 and args[2]=="kas-denemesi":
+        var geometry:=read_exact(BrowTrial.LEAF,BrowTrial.BYTES,BrowTrial.SHA,BrowTrial.BYTES)
+        if geometry.is_empty() or not brow.prepare(figure,geometry):
+            figure.free()
+            fail("Açıkça seçilen sabit Derin kaş denemesi doğrulanamadı.")
             return
     if not build(figure):
         fail("Derin yüzünün onaylı ön yönü ve kadrajı bulunamadı.")
@@ -316,7 +326,7 @@ func build(figure:Node3D)->bool:
     var scroll:=ScrollContainer.new()
     scroll.custom_minimum_size.x=344.
     scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-    if optic.target!=null or mouth.target!=null or hair.target!=null:
+    if optic.target!=null or mouth.target!=null or hair.target!=null or brow.target!=null:
         # Keep the material selector reachable when the user has scrolled
         # to a pose or paired close-up lower down the same sidebar.
         var sidebar:=VBoxContainer.new()
@@ -328,6 +338,8 @@ func build(figure:Node3D)->bool:
             build_mouth_controls(sidebar)
         if hair.target!=null:
             build_hair_controls(sidebar)
+        if brow.target!=null:
+            build_brow_controls(sidebar)
         scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
         sidebar.add_child(scroll)
     else:
@@ -429,6 +441,31 @@ func request_hair(index:int)->void:
     hair_menu.select(index)
     hair_note.text=("Şakak geçişi seçili. İskelet, ifade ve ışık aynı."
         if hair.changed else "Özgün saç seçili. İki görünümde de saç ağı aynı.")
+
+func build_brow_controls(controls:VBoxContainer)->void:
+    brow_menu=OptionButton.new()
+    brow_note=Label.new()
+    brow_menu.accessibility_name="Yerel Derin kaş yüzeyi"
+    brow_menu.add_item("Özgün kaşlar",0)
+    brow_menu.add_item("Kaş yüzeyi denemesi",1)
+    brow_menu.select(0)
+    brow_menu.item_selected.connect(request_brow)
+    controls.add_child(brow_menu)
+    brow_note.text="Özgün kaşlar seçili. Aynı kadrajda iki yüzeyi karşılaştırabilirsin."
+    brow_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    controls.add_child(brow_note)
+
+func request_brow(index:int)->void:
+    if index not in [0,1] or memory.active_drag():
+        brow_menu.select(1 if brow.changed else 0)
+        return
+    if not brow.select_variant(index==1):
+        brow_menu.select(1 if brow.changed else 0)
+        brow_note.text="Kaş denemesi uygulanamadı; son görünüm korundu."
+        return
+    brow_menu.select(index)
+    brow_note.text=("Kaş yüzeyi denemesi seçili; kadraj, poz ve ışık aynı."
+        if brow.changed else "Özgün kaşlar seçili. Aynı kadrajda iki yüzeyi karşılaştırabilirsin.")
 
 func build_mouth_controls(controls:VBoxContainer)->void:
     label(controls,"Dudak duruşunu karşılaştır")
@@ -793,6 +830,8 @@ func refresh_history()->void:
     pairing.disabled=dragging or closeup_regions.is_empty()
     if mouth_menu!=null:
         mouth_menu.disabled=dragging
+    if brow_menu!=null:
+        brow_menu.disabled=dragging
     for key in ["A","B"]:
         var exists:=memory.has_slot(key)
         (memories[key] as Button).disabled=pair_enabled or dragging or temporary
@@ -947,6 +986,12 @@ func probe(plan_pin:String)->void:
         if hair_report.is_empty():
             fail("Saç çizgisi geçişi aynı rig, kadraj ve mimiği korumadı.")
             return
+    var brow_report:Dictionary={}
+    if brow.target!=null:
+        brow_report=await probe_brow()
+        if brow_report.is_empty():
+            fail("Kaş yüzeyi aynı rig, kadraj ve mimiği korumadı.")
+            return
     var camera_xyz:=func(v:Vector3):return [v.x,v.y,v.z]
     var result:Dictionary={
         "plan_sha256":plan_pin,"glb_sha256":MODEL_SHA,"kontroller":records,"sinyaller":singles,"poz_gecmisi":journal,"esli_yakin_plan":comparison,
@@ -961,6 +1006,8 @@ func probe(plan_pin:String)->void:
         result["dudak_deneme"]=mouth_report
     if not hair_report.is_empty():
         result["sac_deneme"]=hair_report
+    if not brow_report.is_empty():
+        result["kas_deneme"]=brow_report
     print("AURA_DERIN_GODOT_KONTROL ",JSON.stringify(result))
     quit(0)
 
@@ -1091,6 +1138,47 @@ func probe_mouth()->Dictionary:
         "notr_degisen_kose":neutral_change[0],"notr_en_buyuk_metre":neutral_change[1],
         "acilista_degisen_kose":onset_change[0],"acikta_degisen_kose":wide_change[0],
         "gulumsemede_degisen_kose":smile_change[0],"mimikler":weights}
+
+func probe_brow()->Dictionary:
+    var model:=brow.target
+    if brow.changed or brow_menu.selected!=0 or model.mesh!=brow.original:
+        return {}
+    if not pair_enabled:
+        pairing.button_pressed=true
+    request_closeup(0)
+    (sliders["eyeBlinkRight"] as HSlider).value=.24
+    (sliders["cheekSquintLeft"] as HSlider).value=.26
+    await process_frame
+    var front:=camera.transform
+    var side:=side_camera.transform
+    var posed:=snapshot()
+    var all_companions:=attached_snapshot()
+    var expected_weights:=brow.values()
+    var pose_values:=memory.values()
+    var past:=memory.undo_depth()
+    var future:=memory.redo_depth()
+    var a:=memory.slot("A")
+    var b:=memory.slot("B")
+    var skin:=model.skin
+    var rig:=model.skeleton
+    var original_material:=model.get_active_material(0)
+    brow_menu.item_selected.emit(1)
+    await process_frame
+    if not brow.changed or brow_menu.selected!=1 or model.mesh!=brow.alternate or brow.values()!=expected_weights or model.get_active_material(0)!=original_material:
+        return {}
+    brow_menu.item_selected.emit(-1)
+    if not brow.changed or brow_menu.selected!=1:
+        return {}
+    brow_menu.item_selected.emit(0)
+    await process_frame
+    if (brow.changed or brow_menu.selected!=0 or model.mesh!=brow.original or brow.values()!=expected_weights
+        or model.skin!=skin or model.skeleton!=rig or model.get_active_material(0)!=original_material
+        or camera.transform!=front or side_camera.transform!=side or not snapshot_equal(posed,snapshot())
+        or attached_snapshot()!=all_companions or memory.values()!=pose_values
+        or past!=memory.undo_depth() or future!=memory.redo_depth() or memory.slot("A")!=a or memory.slot("B")!=b):
+        return {}
+    return {"glb_sha256":BrowTrial.SHA,"ilk_gorunum_ozgun":true,"geri_donus_ayni_ag":true,
+        "ayni_iki_kamera":true,"ayni_bes_kas_mimigi":true,"ayni_ana_mimik_ve_gecmis":true,"gorsel_kabul":false}
 
 func probe_hair()->Dictionary:
     var model:=hair.target

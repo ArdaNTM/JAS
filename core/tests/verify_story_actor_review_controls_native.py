@@ -20,10 +20,10 @@ from story_actor_godot_preview import ASSETS, OVERLAY_LEAF, encode
 from story_actor_recipe_preflight import MORPHS
 from story_actor_review_launch import (
     CENTRAL_MOUTH_LEAF, HAIR_BYTES, HAIR_LEAF, HAIR_SHA, IRIS_LEAF, IRIS_MODEL_SHA, MODEL, MOUTH_LEAF, MOUTH_PROFILES, PROJECT_ROOT,
-    checked_engine, read_hair_trial, stage, verify,
+    BROW_BYTES, BROW_LEAF, BROW_SHA, checked_engine, read_brow_trial, read_hair_trial, stage, verify,
 )
 
-RUNTIME_LEAVES = {"review.gd", "pose_memory.gd", "closeup_views.gd", "iris_trial.gd", "mouth_trial.gd", "hair_trial.gd"}
+RUNTIME_LEAVES = {"review.gd", "pose_memory.gd", "closeup_views.gd", "iris_trial.gd", "mouth_trial.gd", "hair_trial.gd", "brow_trial.gd"}
 
 MARK = "AURA_DERIN_GODOT_KONTROL "
 
@@ -275,6 +275,56 @@ def exercise_hair(chosen, out, approved, engine, base, candidate, baseline):
     print("AURA_DERIN_HAIR_SWITCH_OK:", HAIR_SHA, "aynı rig, iki açı, yedi mimik ve geçmiş")
 
 
+def exercise_brow(chosen, out, approved, engine, base, candidate, baseline):
+    stamp = local_stamp(candidate)
+    assert candidate.name == BROW_LEAF and stamp[0] == BROW_BYTES and stamp[-1] == BROW_SHA
+    flags = [*base, "--ayrik", str(chosen), "--onay", approved, "--kas-deneme"]
+    first = analyze(call([*flags, str(candidate)], out, "10-ayni-poz-ayri-kas"), approved)
+    second = analyze(call([*flags, str(candidate)], out, "11-tekrar-ayni-poz-ayri-kas"), approved)
+    assert first == second
+    evidence = first.pop("kas_deneme")
+    assert first == baseline
+    assert evidence == {
+        "ayni_ana_mimik_ve_gecmis": True, "ayni_bes_kas_mimigi": True, "ayni_iki_kamera": True,
+        "geri_donus_ayni_ag": True, "glb_sha256": BROW_SHA, "gorsel_kabul": False, "ilk_gorunum_ozgun": True,
+    }
+    call([*flags, str(candidate), "--kas-deneme", str(candidate)], out, "ret-iki-kas-secimi", expect=2)
+    call([*flags, str(candidate), "--sac-deneme", str(candidate)], out, "ret-kas-sac-birlikte", expect=2)
+    call([*flags, str(chosen / BROW_LEAF)], out, "ret-kas-paket-ici", expect=1, message="paketinin dışında")
+    with tempfile.TemporaryDirectory(prefix="kas-secimi-", dir=out) as isolated:
+        tmp=Path(isolated)
+        bad=tmp / "yanlis-ad.glb"
+        shutil.copyfile(candidate,bad)
+        call([*flags, str(bad)], out, "ret-kas-yanlis-ad", expect=1, message="sabit adlı GLB")
+        bad.rename(tmp / BROW_LEAF)
+        bad=tmp / BROW_LEAF
+        with bad.open("r+b") as handle:
+            handle.seek(-1,os.SEEK_END)
+            old=handle.read(1)
+            handle.seek(-1,os.SEEK_END)
+            handle.write(bytes((old[0]^1,)))
+        call([*flags, str(bad)], out, "ret-kas-degisen-kimlik", expect=1, message="kesin yerel dosya izi")
+        checked=verify(chosen,approved)
+        staged=tmp/"motor"
+        staged.mkdir(mode=0o700)
+        stage(checked,staged,brow_trial=read_brow_trial(candidate,checked))
+        assert set(p.name for p in staged.iterdir())==PROJECT_ROOT|RUNTIME_LEAVES|{BROW_LEAF}
+        assert sha(staged / BROW_LEAF)==BROW_SHA
+        own=tmp/"ortam"
+        own.mkdir(mode=0o700)
+        env={**os.environ,**dict.fromkeys(("XDG_DATA_HOME","XDG_CACHE_HOME","XDG_CONFIG_HOME","HOME"),str(own))}
+        native=[str(engine),"--headless","--audio-driver","Dummy","--path",str(staged),
+                "--script","res://review.gd","--",approved,"kanit"]
+        shutil.copyfile(bad,staged / BROW_LEAF)
+        call([*native,"kas-denemesi"],out,"motor-ret-degisen-kas",expect=2,message="sabit Derin kaş denemesi",env=env)
+        assert analyze(call(native,out,"motor-kas-varsayilanda-haric",env=env),approved)==baseline
+        (staged / BROW_LEAF).unlink()
+        call([*native,"kas-denemesi"],out,"motor-ret-eksik-kas",expect=2,message="sabit Derin kaş denemesi",env=env)
+    assert stamp == local_stamp(candidate)
+    out.joinpath("godot-kas-yuzeyi-gecisi.json").write_bytes(encode(evidence))
+    print("AURA_DERIN_BROW_SWITCH_OK:",BROW_SHA,"aynı iki açı, iskelet, mimik ve geçmiş")
+
+
 def verify_cases(args):
     chosen = args.ayrik.absolute()
     out = args.cikti.absolute()
@@ -296,6 +346,8 @@ def verify_cases(args):
     assert not {"optik_deneme", "dudak_deneme", "sac_deneme"} & first.keys(), "original launch must not load optional assets"
     if args.sac_deneme is not None:
         exercise_hair(chosen, out, approved, engine, base, args.sac_deneme.absolute(), first)
+    if args.kas_deneme:
+        exercise_brow(chosen, out, approved, engine, base, args.kas_deneme.absolute(), first)
     mouths = {}
     for pick, leaf in ((args.dudak_deneme, MOUTH_LEAF), (args.merkez_dudak_deneme, CENTRAL_MOUTH_LEAF)):
         if pick is None:
@@ -548,4 +600,5 @@ if __name__ == "__main__":
     cli.add_argument("--dudak-deneme", type=Path)
     cli.add_argument("--merkez-dudak-deneme", type=Path)
     cli.add_argument("--sac-deneme", type=Path)
+    cli.add_argument("--kas-deneme", type=Path)
     verify_cases(cli.parse_args())

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T04:44:51.148830+00:00",
-  "git_commit": "dbf113c19a62a6dfdd0f350032c6ba0fe63fd911",
+  "generated_at": "2026-12-10T05:10:22.486990+00:00",
+  "git_commit": "8e6af64b4dd68be29c085438d5a081ce266541f4",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:52ba881065ad2bbc11d3217255cdf2ee3e485ac8649787db64ac5a745125f88b",
-  "file_count": 1287,
+  "release_digest": "sha256:1524e4e3569130b523f6ddac567e9ded021fb98bfa79d41a4eedc2befa904a52",
+  "file_count": 1288,
   "files": [
     {
       "path": ".gitattributes",
@@ -2526,7 +2526,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "cc8e5ba66531cf96d840393aab8046d5db002d070cf9d663403552e0a2eaa939"
+      "sha256": "dbe8a5c54e6992c4ac26fd107f692d2c0c3304f7cf44c727c2c984306619cd02"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2629,6 +2629,10 @@
       "sha256": "152f1b44f5534bf7d30d9ce664b26a598d146ced39e6716985bd090308a1c047"
     },
     {
+      "path": "core/scripts/story_actor_review/brow_trial.gd",
+      "sha256": "66ce97d7cd557ee07b2381ee2f73c61ea8dccc0706d44a55229119a38e82753c"
+    },
+    {
       "path": "core/scripts/story_actor_review/closeup_views.gd",
       "sha256": "9fe072d4fe65d0f62a4d3fd1f165189817407feed4f0bc90965591d2118b6a75"
     },
@@ -2650,11 +2654,11 @@
     },
     {
       "path": "core/scripts/story_actor_review/review.gd",
-      "sha256": "d9a3e0255f9473cb53664bf5984b7feea91c10d52b71de8d9d6583887cf80737"
+      "sha256": "d0fde4b9e6c169eff73e012d6f27f470c1b962e4ed6fada49de8248c5bcea50b"
     },
     {
       "path": "core/scripts/story_actor_review_launch.py",
-      "sha256": "48dbb884bb99cad3e782f3a473554a6b0706ce3b66fe5250ace4494ef208a45d"
+      "sha256": "58f7a6ec87fa123f63558edeeee22e860b500ec4984df5e374ffbffe1504ca8e"
     },
     {
       "path": "core/scripts/story_bench_blender.py",
@@ -4938,7 +4942,7 @@
     },
     {
       "path": "core/tests/verify_story_actor_review_controls_native.py",
-      "sha256": "74065205b687b402bff838e49387d9937905a131c92989005485a19059df6850"
+      "sha256": "1cf0c681d1752f5f6986a258bfc652ee1814959884ba49331fbd64f8bd0590ff"
     },
     {
       "path": "core/tests/verify_story_ear_finish_blender.py",
