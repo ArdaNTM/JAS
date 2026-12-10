@@ -5,6 +5,7 @@ import {mkdir,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
 import {join,resolve} from "node:path";
 import {tmpdir} from "node:os";
 import {pathToFileURL} from "node:url";
+import {verifyDerinExpressionPair} from "./lib/verify-derin-expression-pair.mjs";
 import {verifyDerinPreview} from "./lib/verify-inspected-derin-preview.mjs";
 import {pngChunk} from "../tests/fixtures/portrait-docket-png.mjs";
 const origin=new URL(process.env.AURA_PREVIEW_URL);
@@ -153,6 +154,7 @@ try {
       await verifyDerinPreview(page,panel,output,glb,width===1280,
         async()=>{await assets.setInputFiles([delivery[0],altered,delivery[2]]);},
         async()=>{await assets.setInputFiles(delivery);await verify.press("Enter");});
+      await verifyDerinExpressionPair(page,panel,width===1280,dir,identicalPixelsDifferentPng);
       const displayed=await output.getByRole("img").evaluate(async item=>{
         await item.decode();return [item.src,item.naturalWidth,item.naturalHeight,item.width,item.height];
       });

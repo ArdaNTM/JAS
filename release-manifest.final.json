@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-10T00:39:01.119073+00:00",
-  "git_commit": "cfe1b25fea02c05483c0b4a81414c4b8360039cd",
+  "generated_at": "2026-12-10T00:46:10.450156+00:00",
+  "git_commit": "6cfce1d816883a5e7675bc440eca4fcfaff811c9",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c9ae101f1c632190479dbc96bb9b1f0aa5e1bdfd022cadf595ca8c820cb9388b",
-  "file_count": 1266,
+  "release_digest": "sha256:21ec956fd25696515ad723a051dcc69c55b3505b427460925e13f90243135351",
+  "file_count": 1273,
   "files": [
     {
       "path": ".gitattributes",
@@ -105,6 +105,10 @@
       "sha256": "380de88bd3ffe1e3155cd43dbd0fe6cb1326598ecceceab270e1f475a2ecd865"
     },
     {
+      "path": "aura-ui/scripts/lib/verify-derin-expression-pair.mjs",
+      "sha256": "58c8d2a856a389ba878d662a0048518445e9a5040dfdb1c2cd12d2408550c122"
+    },
+    {
       "path": "aura-ui/scripts/lib/verify-inspected-derin-preview.mjs",
       "sha256": "21e2dd3a5d1ee359a1f5abb58f1b939d4f70e4901e8d716d94ac7870db163761"
     },
@@ -126,7 +130,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-single-character-local-artifact.mjs",
-      "sha256": "32e53401fd7283ec11d79d700597e08e64aa40c28f1c96a4099ed527bacec5c6"
+      "sha256": "b8937d8242a79a09415ca9e83046319141b3f568d40af5f722dfa80e7ab58be9"
     },
     {
       "path": "aura-ui/scripts/verify-story-diamond-correction.mjs",
@@ -753,6 +757,14 @@
       "sha256": "9a22c7a938e4b80e535c2633557ccd703662382a1d0defbcd1717237d38e080f"
     },
     {
+      "path": "aura-ui/src/components/localDerinExpressionPair.css",
+      "sha256": "6e3f66361af68fba4dfc2eecfe27310462f38455f81005f4848f98ad278a19c7"
+    },
+    {
+      "path": "aura-ui/src/components/LocalDerinExpressionPair.tsx",
+      "sha256": "4d50492be0c1e5fcd762e1ca40c9f257d85fa0e888727f6436f99534954d8e93"
+    },
+    {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
       "sha256": "41c477b7071c1a003e05a12b9d0bb6492bda18dd6c7df3c3367a747db3468ea4"
     },
@@ -870,7 +882,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalSingleCharacterArtifactReview.tsx",
-      "sha256": "a9b05dc53936bebd0c875457616c959258a29ef429e0c3fe4ce68d77d8e7e7af"
+      "sha256": "3bdcf6b65f5b0f86efcfdf3d4e64d937ff744dda9093bf4aef78a5c3f70201b6"
     },
     {
       "path": "aura-ui/src/components/LocalSkinnedCharacterPreview.tsx",
@@ -1559,6 +1571,10 @@
     {
       "path": "aura-ui/src/spatial/decorativeTurntable.ts",
       "sha256": "7225f9582d18649df21b38a49e09cf1bb72f94b9dccf93dca4de6ea537032a63"
+    },
+    {
+      "path": "aura-ui/src/spatial/derinExpressionPair.ts",
+      "sha256": "749a85080e6b73457b5f14ce250cbb9797b0d1517ba4ec865293568c6933e4fc"
     },
     {
       "path": "aura-ui/src/spatial/deskShelf.ts",
@@ -2285,6 +2301,10 @@
       "sha256": "bdb3b377d7dfc0ec8ee389d314459c684460efbb65174fe462941ecfb6d9dec3"
     },
     {
+      "path": "aura-ui/tests/derin-expression-pair.test.mjs",
+      "sha256": "ea24bb05a823d9c0ebd3524e4562990443bbe7c83f63771cb606cb1b10fa662d"
+    },
+    {
       "path": "aura-ui/tests/helpers/acoustic-endpoint-evidence-fixtures.mjs",
       "sha256": "113fb47685f6730fe9ce579c089dbb91b98894f1e349f4c425cd5d9c45065a96"
     },
@@ -2506,7 +2526,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "5225577b95600f5763426f09a3eb2b019a9f47e3933665564d72f2f2ae9c59c9"
+      "sha256": "3824c694d21d1e4cd3aef1306594732e92eab514f9fb36cafd287445c7cdd8d6"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2579,6 +2599,10 @@
     {
       "path": "core/scripts/start_pinned_egress_proxy.py",
       "sha256": "833c303dc5a037c3058ea3873a3016d048583c34ad702627b5b66a7fefb2e13b"
+    },
+    {
+      "path": "core/scripts/story_actor_expression_pair_receipt.py",
+      "sha256": "33a936148bbce0ff857e2f7f37d1204f17a9df26c1c2857ffd0ac94dfa903946"
     },
     {
       "path": "core/scripts/story_actor_hair_revision_evidence.py",
@@ -4775,6 +4799,10 @@
     {
       "path": "core/tests/test_startup_responsiveness.py",
       "sha256": "bfbcec9fb5fb836ace66d6f8f91e89df4fd4612dc3d5f06db24752fa6334ca62"
+    },
+    {
+      "path": "core/tests/test_story_actor_expression_pair_receipt.py",
+      "sha256": "23e608fff8c5242b43420a1beb3c24f2adebbeec503604a2331572301ff0e430"
     },
     {
       "path": "core/tests/test_story_actor_hair_revision_evidence.py",

@@ -1,0 +1,50 @@
+.derin-expression-verified,
+.derin-expression-grid {
+  display: grid;
+  min-inline-size: 0;
+  gap: .55rem;
+}
+.derin-expression-grid[data-pair="two"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.derin-expression-grid[data-pair="one"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.derin-expression-verified [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.derin-expression-verified button[aria-pressed="true"] {
+  outline: 1px solid currentColor;
+  text-decoration: underline;
+}
+.derin-expression-grid figure {
+  margin: 0;
+  min-inline-size: 0;
+}
+.derin-expression-viewport {
+  overflow: hidden;
+  inline-size: 100%;
+  border-radius: .45rem;
+  background: #303238;
+}
+.derin-expression-viewport:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.derin-expression-viewport img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  transform-origin: 0 0;
+  object-fit: contain;
+}
+.derin-expression-verified label {
+  display: grid;
+  max-inline-size: 27rem;
+  gap: .2rem;
+}
+@media (forced-colors: active) {
+  .derin-expression-verified button[aria-pressed="true"] { outline-color: Highlight; }
+}
