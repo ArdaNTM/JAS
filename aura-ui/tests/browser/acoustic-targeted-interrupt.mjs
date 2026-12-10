@@ -20,6 +20,7 @@ const wait = async (probe, label) => {
 };
 
 async function verify(negotiated, mode="interrupt") {
+  const testObsoleteCutWarning = mode === "obsolete-cut-warning";
   const testAudioDelivery = mode === "delivery";
   const testSignal = mode === "pcm-signal";
   const testExactLead = mode === "lead-in" || mode === "lead-in-quiet";
@@ -180,6 +181,7 @@ async function verify(negotiated, mode="interrupt") {
         assert.equal(request.session_id, session);
         cuts.push(request);
         await releaseCut.promise;
+        if (testObsoleteCutWarning) return route.fulfill({status:503,json:{}});
         return route.fulfill({ json: { session_id:session, state:"listening",
           ...(negotiated ? { target_speech_request_id: request.target_speech_request_id, applied:false } : {}) } });
       }
@@ -755,6 +757,32 @@ async function verify(negotiated, mode="interrupt") {
     await targetEvent(speeches[1], true);
     assert.equal(await stops(), 1);
     assert.equal(await page.evaluate(() => window.__voice.lastSyntheticSource), 98);
+    if (testObsoleteCutWarning) {
+      const wasRejected=page.waitForResponse(r=>r.url().endsWith("/api/speech/sessions/interrupt") && r.status()===503);
+      releaseCut.resolve();
+      const response=await wasRejected;
+      await response.finished();
+      // Flush the fetch body and two paint opportunities without changing any
+      // microphone or playback state.
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const warning=page.getByText("Ses bu cihazda durdu; yerel sunucu kesme isteğine yanıt vermedi.",{exact:true});
+      assert.equal(await warning.count(),0,"obsolete scoped failure must not overwrite the next addressed turn");
+      assert.equal(await stops(),1);
+      assert.equal(await starts(),2);
+      assert.equal(await page.evaluate(()=>window.__voice.lastSyntheticSource),98);
+      const currentFailure=page.waitForResponse(r=>r.url().endsWith("/api/speech/sessions/interrupt") && r.status()===503);
+      await cutButton.click();
+      await currentFailure;
+      await warning.waitFor();
+      await page.waitForFunction(()=>window.__voice.stoppedSources===2);
+      assert.equal(cuts.length,2);
+      assert.equal(cuts[1].target_speech_request_id,speeches[1].speech_request_id);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      assert.equal(await page.evaluate(()=>window.__voice.captures),1);
+      console.log("PASS acoustic warning: a held scoped failure did not overwrite the fresh reply; current failure still surfaced.");
+      return;
+    }
     releaseCut.resolve();
 
     if (negotiated) {
@@ -799,7 +827,9 @@ async function verify(negotiated, mode="interrupt") {
   }
 }
 
-if (process.argv.includes("--first-audio-samples-only")) {
+if (process.argv.includes("--obsolete-cut-warning-only")) {
+  await verify(true, "obsolete-cut-warning");
+} else if (process.argv.includes("--first-audio-samples-only")) {
   await verify(true, "clock-handoff");
   await verify(false, "clock-legacy");
 } else if (process.argv.includes("--graph-onset-only")) {
